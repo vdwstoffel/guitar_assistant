@@ -298,17 +298,33 @@ export interface SearchResults {
   jamTracks: SearchResultJamTrack[];
 }
 
-export interface BackingTrack {
-  id: string;
-  youtubeUrl: string;
-  videoId: string;
-  title: string;
-  thumbnailUrl: string | null;
-  audioPath: string | null;
-  duration: number | null;
+/** A key + scale a fretboard song can be played over, e.g. A + "Minor Pentatonic". */
+export interface SongTag {
   rootNote: string;
   scaleType: string;
+}
+
+/**
+ * A song on the fretboard's list: either a YouTube download or a lesson track
+ * from a book. Book songs take their title, audio, duration and volume from
+ * the lesson track, so they stay in step with Lessons.
+ */
+export interface BackingTrack {
+  id: string;
+  source: "youtube" | "book";
+  title: string;
+  youtubeUrl: string | null;
+  videoId: string | null;
+  thumbnailUrl: string | null;
+  /** Relative to MUSIC_DIR. Null when a YouTube download is missing. */
+  audioPath: string | null;
+  duration: number | null;
+  /** Whole percentage 0-100; null = never set. */
   volume: number | null;
+  trackId: string | null;
+  bookName: string | null;
+  /** Sorted, never empty. */
+  tags: SongTag[];
   createdAt: string;
   updatedAt: string;
 }

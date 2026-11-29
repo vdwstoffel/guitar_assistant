@@ -2807,7 +2807,7 @@ export default function Home() {
       ) : activeSection === 'caged' ? (
         <CAGEDSystem />
       ) : (
-        <Fretboard />
+        <Fretboard onTrackVolumeChange={handleTrackVolumeChange} />
       )}
 
       {/* Upload Modal */}

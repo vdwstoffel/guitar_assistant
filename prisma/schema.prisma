@@ -71,6 +71,8 @@ model Track {
   tabs              TrackTab[]
   gpTabs            GpSong[]
   pageFlips         TrackPageFlip[]
+  /// Set when this track has been added to the fretboard's song list.
+  fretboardSong     BackingTrack?
   book              Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
   chapter           Chapter? @relation(fields: [chapterId], references: [id], onDelete: SetNull)
   sourceVideo       BookVideo? @relation("ExtractedAudio", fields: [sourceVideoId], references: [id], onDelete: SetNull)
@@ -265,19 +267,38 @@ model Recording {
 }
 
 
+/// A song on the fretboard's list: either a YouTube download (youtubeUrl set)
+/// or a lesson track from a book (trackId set) — exactly one of the two.
+/// SQLite cannot express that, so the backing-tracks routes enforce it.
 model BackingTrack {
-  id           String   @id @default(uuid())
-  youtubeUrl   String   @unique
-  videoId      String
+  id           String            @id @default(uuid())
+  youtubeUrl   String?           @unique
+  videoId      String?
+  /// For a book song, the track's title when it was added; the API shows the
+  /// track's current title instead.
   title        String
   thumbnailUrl String?
+  /// YouTube songs only. A book song plays, and saves its volume on, the track.
   audioPath    String?
   duration     Float?
-  rootNote     String
-  scaleType    String
   volume       Int?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  /// Cascade: the entry owns nothing of the track's, so it goes with it.
+  trackId      String?           @unique
+  track        Track?            @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  tags         BackingTrackTag[]
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+}
+
+/// A key + scale a fretboard song fits. Every song has at least one.
+model BackingTrackTag {
+  id             String       @id @default(uuid())
+  rootNote       String
+  scaleType      String
+  backingTrackId String
+  backingTrack   BackingTrack @relation(fields: [backingTrackId], references: [id], onDelete: Cascade)
+
+  @@unique([backingTrackId, rootNote, scaleType])
 }
 
 model GpSong {

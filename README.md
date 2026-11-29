@@ -82,7 +82,15 @@ A place to brainstorm your own songs: pick a key, play along to whatever drums y
 
 ### Practice Tools
 - **Metronome** - Adjustable BPM (20-300), time signature support (4/4, 3/4, 2/4, 6/8), visual beat indicator, volume control
-- **Fretboard Visualizer** - Interactive guitar fretboard with scale/key overlays, note trainer, a Practice Exercise generator (auto-generated tabs), and a per-scale/key **Songs** panel (add a YouTube URL → downloaded audio you can play along to). Each song remembers its own volume in the database, since YouTube sources vary a lot in loudness. With no scale selected the panel lists every song, and picking one opens its key and scale on the fretboard
+- **Fretboard Visualizer** - Interactive guitar fretboard with scale/key overlays, note trainer and a Practice Exercise generator (auto-generated tabs):
+  - **Focus on a range** - Click two frets (their numbers or anywhere in their columns) to frame that part of the neck and dim the rest — handy for working on one box of a scale. A third click starts a new range; "Show whole neck" or Esc clears it. From the keyboard: Tab to the fret numbers, ← → to move, Enter to mark a fret
+  - **Backing-track mixer** - Docked at the bottom of the screen:
+    - **Songs from YouTube or your books** - Add a YouTube URL (downloaded for offline play), or pick any track from one of your books (e.g. a method book's own backing tracks). Nothing is guessed: you choose the tracks and say which keys and scales they fit
+    - **Several keys & scales per song** - Tag a song with every key + scale it suits (A Minor *and* A Minor Pentatonic, say); ✎ edits them later
+    - **Grouped song picker** - A searchable dropdown of every song, under a divider per key + scale. The fretboard's current key + scale is listed first, and picking a song shows the key + scale you picked it under on the fretboard
+    - **Waveform** - See where you are in the song and click or drag to jump; Space plays and pauses
+    - **Per-song volume** - YouTube songs keep their own level; a book track shares its level with Lessons
+    - ✕ deletes a YouTube song's download, but only takes a book track off the fretboard — it stays in its book
 - **Circle of Fifths** - Major/minor keys, key signatures, diatonic chords, scale notes
 - **PDF Concatenation** - Append pages to existing book PDFs incrementally
 

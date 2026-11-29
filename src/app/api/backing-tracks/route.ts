@@ -3,10 +3,12 @@ import { execFile } from "child_process";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { isValidYouTubeUrl, extractVideoId, thumbnailUrl } from "@/lib/youtube";
-import { NOTES, SCALE_FORMULAS } from "@/lib/musicTheory";
 import * as fs from "fs/promises";
 import { downloadBackingTrackAudio, backingTrackAudioDir } from "@/lib/backingTrackAudio";
 import { ndjsonStreamResponse } from "@/lib/ndjsonStream";
+import { parseTags, toBackingTrackDto } from "@/lib/fretboardSongs";
+import { BACKING_TRACK_INCLUDE } from "@/lib/backingTrackQuery";
+import type { SongTag } from "@/types";
 
 const TITLE_FETCH_TIMEOUT_MS = 30_000;
 
@@ -28,32 +30,68 @@ function execFilePromise(
   });
 }
 
-function isValidRootNote(note: unknown): note is string {
-  return typeof note === "string" && (NOTES as readonly string[]).includes(note);
-}
-
-function isValidScaleType(scale: unknown): scale is string {
-  if (typeof scale !== "string") return false;
-  if (scale === "None") return false; // backing tracks require a real scale
-  return Object.prototype.hasOwnProperty.call(SCALE_FORMULAS, scale);
-}
-
 export async function GET() {
   const tracks = await prisma.backingTrack.findMany({
+    include: BACKING_TRACK_INCLUDE,
     orderBy: { createdAt: "desc" },
   });
-  return NextResponse.json(tracks);
+  return NextResponse.json(tracks.map(toBackingTrackDto));
+}
+
+/** Put a lesson track from a book onto the fretboard. Nothing to download. */
+async function addBookTrack(trackId: unknown, tags: SongTag[]) {
+  if (typeof trackId !== "string" || !trackId) {
+    return NextResponse.json({ error: "trackId must be a string" }, { status: 400 });
+  }
+  const track = await prisma.track.findUnique({ where: { id: trackId }, select: { id: true, title: true } });
+  if (!track) return NextResponse.json({ error: "Track not found" }, { status: 404 });
+
+  const alreadyAdded = () =>
+    prisma.backingTrack.findUnique({ where: { trackId }, select: { id: true } });
+  const existing = await alreadyAdded();
+  if (existing) {
+    return NextResponse.json(
+      { error: "This track is already on the fretboard.", existingId: existing.id },
+      { status: 409 }
+    );
+  }
+
+  try {
+    const created = await prisma.backingTrack.create({
+      data: { title: track.title, trackId, tags: { create: tags } },
+      include: BACKING_TRACK_INCLUDE,
+    });
+    return NextResponse.json(toBackingTrackDto(created), { status: 201 });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      const dup = await alreadyAdded();
+      return NextResponse.json(
+        { error: "This track is already on the fretboard.", existingId: dup?.id },
+        { status: 409 }
+      );
+    }
+    throw err;
+  }
 }
 
 export async function POST(request: NextRequest) {
-  let body: { url?: string; title?: string; rootNote?: string; scaleType?: string };
+  let body: { url?: string; title?: string; trackId?: unknown; tags?: unknown };
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const { url, title: providedTitle, rootNote, scaleType } = body;
+  const parsedTags = parseTags(body.tags);
+  if (!parsedTags.ok) {
+    return NextResponse.json({ error: parsedTags.error }, { status: 400 });
+  }
+
+  if (body.trackId !== undefined) {
+    return addBookTrack(body.trackId, parsedTags.tags);
+  }
+
+  const { url, title: providedTitle } = body;
 
   if (!url || typeof url !== "string" || !isValidYouTubeUrl(url)) {
     return NextResponse.json(
@@ -65,14 +103,6 @@ export async function POST(request: NextRequest) {
   const videoId = extractVideoId(url);
   if (!videoId) {
     return NextResponse.json({ error: "Could not extract video id from URL" }, { status: 400 });
-  }
-
-  if (!isValidRootNote(rootNote)) {
-    return NextResponse.json({ error: `Invalid rootNote. Must be one of: ${NOTES.join(", ")}` }, { status: 400 });
-  }
-
-  if (!isValidScaleType(scaleType)) {
-    return NextResponse.json({ error: `Invalid scaleType.` }, { status: 400 });
   }
 
   // Duplicate check first (avoids running yt-dlp only to fail on unique constraint)
@@ -127,13 +157,13 @@ export async function POST(request: NextRequest) {
           videoId,
           title: validTitle,
           thumbnailUrl: thumbnailUrl(videoId),
-          rootNote,
-          scaleType,
           audioPath,
           duration,
+          tags: { create: parsedTags.tags },
         },
+        include: BACKING_TRACK_INCLUDE,
       });
-      send({ type: "done", track: created });
+      send({ type: "done", track: toBackingTrackDto(created) });
     } catch (err: unknown) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
         // Race: another concurrent POST won the unique-constraint race.

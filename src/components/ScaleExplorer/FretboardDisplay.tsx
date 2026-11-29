@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { STANDARD_TUNING } from '@/lib/musicTheory';
 import type { NoteDisplayInfo } from './types';
 
@@ -106,6 +106,17 @@ function isDoubleInlay(fret: number): boolean {
   return DOUBLE_INLAY_FRETS.includes(fret);
 }
 
+/**
+ * Horizontal position of a run of fret columns, as CSS. The string rows start
+ * after the 48px nut (w-12) and every fret column is an equal flex-1 share.
+ */
+function fretColumns(lowFret: number, highFret: number, numFrets: number): { left: string; width: string } {
+  return {
+    left: `calc(48px + ((${lowFret} - 1) / ${numFrets}) * (100% - 48px))`,
+    width: `calc(((${highFret} - ${lowFret} + 1) / ${numFrets}) * (100% - 48px))`,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // NoteDot sub-component
 // ---------------------------------------------------------------------------
@@ -116,15 +127,19 @@ interface NoteDotProps {
   isComparing: boolean;
   opacity?: number;
   size?: number;
+  /** The fret under the dot takes clicks, so show a pointer. */
+  clickable?: boolean;
 }
 
-function NoteDot({ info, showDegreeColors, isComparing, opacity, size = 32 }: NoteDotProps) {
+function NoteDot({ info, showDegreeColors, isComparing, opacity, size = 32, clickable = false }: NoteDotProps) {
   const style = getNoteStyle(info, showDegreeColors, isComparing);
   const textColorClass = isComparing ? getComparisonTextColor(info) : 'text-white';
 
   return (
     <div
-      className="absolute z-10 rounded-full flex items-center justify-center transition-all cursor-default hover:scale-110"
+      className={`absolute z-10 rounded-full flex items-center justify-center transition-all hover:scale-110 ${
+        clickable ? 'cursor-pointer' : 'cursor-default'
+      }`}
       style={{
         width: `${size}px`,
         height: `${size}px`,
@@ -172,6 +187,10 @@ export interface FretboardDisplayProps {
   boxOutline?: { lowFret: number; highFret: number } | null;
   /** How to treat notes outside `boxOutline`. Defaults to 'hide' for backwards compat with ScaleExplorer. */
   outsideBoxBehavior?: 'hide' | 'dim';
+  /** Clicking a fret — its number, or anywhere in its column — calls this. */
+  onFretClick?: (fret: number) => void;
+  /** A fret marked as the first end of a range still being picked. */
+  pendingFret?: number | null;
 }
 
 export default function FretboardDisplay({
@@ -183,7 +202,41 @@ export default function FretboardDisplay({
   numFrets = DEFAULT_NUM_FRETS,
   boxOutline = null,
   outsideBoxBehavior = 'hide',
+  onFretClick,
+  pendingFret = null,
 }: FretboardDisplayProps) {
+  const clickable = !!onFretClick;
+
+  // One handler for the whole neck, so a click anywhere in a fret's column
+  // counts — on a note, between strings, on an inlay dot. The fret comes from
+  // the x position: the rows start after the 48px nut and every fret column is
+  // an equal share of the rest (see fretColumns).
+  const handleNeckClick = onFretClick
+    ? (e: React.MouseEvent<HTMLDivElement>) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const x = e.clientX - rect.left - 48;
+        if (x < 0) return; // the nut
+        const fret = Math.floor(x / ((rect.width - 48) / numFrets)) + 1;
+        onFretClick(Math.min(numFrets, Math.max(1, fret)));
+      }
+    : undefined;
+
+  // The fret numbers are one stop in the Tab order: ← → (Home, End) move
+  // between them and Enter marks a fret, the same as clicking it.
+  const fretButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const [keyFret, setKeyFret] = useState(1);
+  const tabFret = Math.min(keyFret, numFrets);
+  const moveKeyFret = (e: React.KeyboardEvent) => {
+    const moves: Record<string, number> = { ArrowLeft: tabFret - 1, ArrowRight: tabFret + 1, Home: 1, End: numFrets };
+    if (!(e.key in moves)) return;
+    e.preventDefault();
+    const fret = Math.min(numFrets, Math.max(1, moves[e.key]));
+    setKeyFret(fret);
+    fretButtons.current[fret]?.focus();
+  };
+  const fretNumberColor = (fret: number) =>
+    fret === pendingFret ? 'text-[#fde68a] font-bold' : fret === 12 || fret === 24 ? 'text-[#fbbf24]' : 'text-[#d4af7a]';
+
   // Scale the note dots down as more frets are shown so they don't overlap,
   // but keep them large enough to read clearly. 15 frets → 36px, 24 frets → ~28px.
   const dotSize = Math.max(28, Math.round(36 * (15 / numFrets)));
@@ -193,7 +246,7 @@ export default function FretboardDisplay({
 
   return (
     <div
-      className="rounded-lg p-4"
+      className={`rounded-lg p-4 ${clickable ? 'select-none' : ''}`}
       style={{
         background: 'linear-gradient(135deg, hsl(30, 40%, 25%) 0%, hsl(30, 35%, 30%) 50%, hsl(30, 40%, 25%) 100%)',
         boxShadow: '0 10px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
@@ -201,24 +254,41 @@ export default function FretboardDisplay({
     >
       <div className="w-full">
         {/* Fret Numbers */}
-        <div className="flex mb-2">
+        <div
+          className="flex mb-2"
+          role={clickable ? 'group' : undefined}
+          aria-label={clickable ? 'Frets' : undefined}
+          onKeyDown={clickable ? moveKeyFret : undefined}
+        >
           <div className="w-12 flex-shrink-0"></div>
-          {Array.from({ length: numFrets }, (_, i) => i + 1).map((fret) => (
-            <div
-              key={fret}
-              className="flex-1 text-center text-xs font-mono"
-              style={{
-                color: fret === 12 || fret === 24 ? '#fbbf24' : '#d4af7a',
-              }}
-            >
-              {fret}
-            </div>
-          ))}
+          {Array.from({ length: numFrets }, (_, i) => i + 1).map((fret) =>
+            onFretClick ? (
+              <button
+                key={fret}
+                type="button"
+                ref={(el) => { fretButtons.current[fret] = el; }}
+                tabIndex={fret === tabFret ? 0 : -1}
+                aria-label={`Fret ${fret}`}
+                aria-pressed={fret === pendingFret}
+                title="Click two frets to focus on that range"
+                onClick={() => onFretClick(fret)}
+                onFocus={() => setKeyFret(fret)}
+                className={`flex-1 text-center text-xs font-mono rounded cursor-pointer hover:text-white focus-visible:outline-2 focus-visible:outline-amber-300 ${fretNumberColor(fret)}`}
+              >
+                {fret}
+              </button>
+            ) : (
+              <div key={fret} className={`flex-1 text-center text-xs font-mono ${fretNumberColor(fret)}`}>
+                {fret}
+              </div>
+            )
+          )}
         </div>
 
         {/* Fretboard Surface */}
         <div
-          className="relative rounded"
+          className={`relative rounded ${clickable ? 'cursor-pointer' : ''}`}
+          onClick={handleNeckClick}
           style={{
             background: 'linear-gradient(to bottom, hsl(30, 25%, 20%), hsl(30, 30%, 28%), hsl(30, 25%, 20%))',
             boxShadow: 'inset 0 2px 8px rgba(0, 0, 0, 0.4)',
@@ -232,7 +302,7 @@ export default function FretboardDisplay({
                 <div key={stringIndex} className="relative flex items-center mb-1 last:mb-0">
                   {/* Nut with open string note */}
                   <div
-                    className="w-12 flex-shrink-0 flex items-center justify-center"
+                    className="w-12 flex-shrink-0 flex items-center justify-center cursor-default"
                     style={{
                       height: `${rowHeight}px`,
                       background: 'linear-gradient(to right, hsl(30, 20%, 12%), hsl(30, 20%, 18%))',
@@ -259,14 +329,10 @@ export default function FretboardDisplay({
                     const isOutsideBox =
                       !!boxOutline && (fret < boxOutline.lowFret || fret > boxOutline.highFret);
 
-                    // 'hide' mode: preserve legacy behavior — gate on info.inSelectedBox.
-                    // 'dim' mode: always render the dot when it's in-scale, but dim it if outside the outline.
-                    const shouldShowNormal =
-                      showNoteNames && info.inScale && (
-                        outsideBoxBehavior === 'dim'
-                          ? true
-                          : info.inSelectedBox
-                      );
+                    // Both modes honour the pentatonic Position filter
+                    // (inSelectedBox); 'dim' then fades whatever falls
+                    // outside the outline instead of leaving it out.
+                    const shouldShowNormal = showNoteNames && info.inScale && info.inSelectedBox;
 
                     const noteOpacity =
                       outsideBoxBehavior === 'dim' && isOutsideBox ? 0.3 : 1;
@@ -287,6 +353,7 @@ export default function FretboardDisplay({
                             isComparing={isComparing}
                             opacity={noteOpacity}
                             size={dotSize}
+                            clickable={clickable}
                           />
                         ))}
                       </div>
@@ -332,15 +399,41 @@ export default function FretboardDisplay({
             ))}
           </div>
 
+          {/* Dim the wood either side of a focused range. Painted under the
+              note dots (z-10), which fade on their own. */}
+          {boxOutline && outsideBoxBehavior === 'dim' && (
+            <>
+              <div
+                className="absolute inset-y-0 pointer-events-none"
+                style={{ ...fretColumns(1, boxOutline.lowFret - 1, numFrets), background: 'rgba(0, 0, 0, 0.35)' }}
+              />
+              <div
+                className="absolute inset-y-0 right-0 pointer-events-none"
+                style={{ left: fretColumns(boxOutline.highFret + 1, numFrets, numFrets).left, background: 'rgba(0, 0, 0, 0.35)' }}
+              />
+            </>
+          )}
+
+          {/* The first fret of a range still being picked */}
+          {pendingFret !== null && (
+            <div
+              className="absolute pointer-events-none rounded"
+              style={{
+                ...fretColumns(pendingFret, pendingFret, numFrets),
+                top: '8px',
+                bottom: '8px',
+                border: '2px dashed rgba(251, 191, 36, 0.8)',
+                backgroundColor: 'rgba(251, 191, 36, 0.06)',
+              }}
+            />
+          )}
+
           {/* Shape box outline overlay */}
           {boxOutline && (
             <div
               className="absolute pointer-events-none rounded"
               style={{
-                // The strings-container starts at left:48px (w-12 nut).
-                // Each fret column has flex-1 width; compute % of the full string row.
-                left: `calc(48px + ((${boxOutline.lowFret} - 1) / ${numFrets}) * (100% - 48px))`,
-                width: `calc(((${boxOutline.highFret} - ${boxOutline.lowFret} + 1) / ${numFrets}) * (100% - 48px))`,
+                ...fretColumns(boxOutline.lowFret, boxOutline.highFret, numFrets),
                 top: '8px',    // matches py-4 padding on strings container (16px top - 8px inset)
                 bottom: '8px',
                 border: '2px solid rgba(251, 191, 36, 0.7)',
