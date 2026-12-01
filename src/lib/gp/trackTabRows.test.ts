@@ -79,6 +79,19 @@ describe("trackTabRows", () => {
     expect(rows[0].kind === "gp" && rows[0].song.id).toBe("gp-9");
   });
 
+  it("carries each row's saved practice speed", () => {
+    const rows = trackTabRows(
+      [tab({ id: "slow", playbackSpeed: 80 })],
+      [song({ id: "fast", playbackSpeed: 115 })],
+    );
+    expect(rows.map((r) => r.speed)).toEqual([80, 115]);
+  });
+
+  it("reads a speed that was never set as 100%", () => {
+    const rows = trackTabRows([tab({ playbackSpeed: null })], [song({ playbackSpeed: null })]);
+    expect(rows.map((r) => r.speed)).toEqual([100, 100]);
+  });
+
   it("does not mutate its arguments", () => {
     const tabs = [tab({ id: "b", sortOrder: 1 }), tab({ id: "a", sortOrder: 0 })];
     trackTabRows(tabs, []);

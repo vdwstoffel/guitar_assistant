@@ -7,6 +7,7 @@ import TabEditor from "./tabs/TabEditor";
 import GpSongPlayer from "./gp/GpSongPlayer";
 import { usePracticeSessionTracker } from "@/hooks/usePracticeSessionTracker";
 import { emptyTabTex } from "@/lib/tabscore/emptyTab";
+import { DEFAULT_PLAYBACK_SPEED } from "@/lib/playbackSpeed";
 
 // A minimal but valid AlphaTex document for a freshly-created tab: a tempo
 // header, the track separator, and one bar of rests. parseTex (see
@@ -276,6 +277,23 @@ export default function TrackTabsModal({
                   </div>
                   <div className="text-gray-400 text-xs">{row.subtitle}</div>
                 </div>
+                {/* The speed the player last saved, so a slowed-down tab is
+                    visible before opening it. Amber like the track list's
+                    pill when it differs from normal; 100% stays quiet. */}
+                <span
+                  title={
+                    row.speed === DEFAULT_PLAYBACK_SPEED
+                      ? "Practice speed: normal"
+                      : `Practice speed: ${row.speed}% of the written tempo`
+                  }
+                  className={`shrink-0 min-w-11 px-1.5 py-0.5 rounded-full border text-center text-[11px] font-medium tabular-nums ${
+                    row.speed === DEFAULT_PLAYBACK_SPEED
+                      ? "border-gray-600 text-gray-400"
+                      : "border-amber-500/50 bg-amber-900/30 text-amber-400"
+                  }`}
+                >
+                  {row.speed}%
+                </span>
                 <button
                   onClick={() => setPracticeId(row.id)}
                   className="px-3 py-1 text-xs rounded bg-green-700 hover:bg-green-600 text-white shrink-0"

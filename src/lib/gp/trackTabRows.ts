@@ -1,14 +1,19 @@
 import type { GpSong, TrackTab } from "@/types";
+import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
 
 /**
  * One row of a lesson track's tabs list, which holds two kinds of thing:
  * tabs scored by hand in the canvas editor, and Guitar Pro files imported
  * whole. They live in different tables and open in different components,
  * so the row carries its kind and the record behind it.
+ *
+ * `speed` is the saved practice speed as a percentage, already resolved:
+ * both tables store NULL for "never set", which plays at 100%.
  */
+type RowBase = { id: string; name: string; subtitle: string; speed: number };
 export type TrackTabRow =
-  | { kind: "alphatex"; id: string; name: string; subtitle: string; tab: TrackTab }
-  | { kind: "gp"; id: string; name: string; subtitle: string; song: GpSong };
+  | (RowBase & { kind: "alphatex"; tab: TrackTab })
+  | (RowBase & { kind: "gp"; song: GpSong });
 
 /**
  * The grey line under an import's name.
@@ -46,6 +51,7 @@ export function trackTabRows(tabs: TrackTab[], imports: GpSong[]): TrackTabRow[]
       id: tab.id,
       name: tab.name,
       subtitle: `${tab.tempo} BPM`,
+      speed: clampPlaybackSpeed(tab.playbackSpeed),
       tab,
     }));
 
@@ -56,6 +62,7 @@ export function trackTabRows(tabs: TrackTab[], imports: GpSong[]): TrackTabRow[]
       id: song.id,
       name: song.title,
       subtitle: gpSubtitle(song),
+      speed: clampPlaybackSpeed(song.playbackSpeed),
       song,
     }));
 
