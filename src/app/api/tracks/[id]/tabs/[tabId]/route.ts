@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
+import { syncLinkedTrackSpeed } from "@/lib/speedLinkSync";
 
 export async function PATCH(
   request: NextRequest,
@@ -25,6 +26,10 @@ export async function PATCH(
       },
     });
 
+    // The track comes from the row, not the URL: the client builds that URL
+    // from whichever track is playing, which need not be this tab's.
+    if (playbackSpeed !== undefined) await syncLinkedTrackSpeed(tab.trackId);
+
     return NextResponse.json(tab);
   } catch (error) {
     console.error("Error updating track tab:", error);
@@ -42,9 +47,11 @@ export async function DELETE(
   try {
     const { tabId } = await params;
 
-    await prisma.trackTab.delete({
+    const deleted = await prisma.trackTab.delete({
       where: { id: tabId },
     });
+    // Deleting the slowest tab lets a linked track speed up.
+    await syncLinkedTrackSpeed(deleted.trackId);
 
     return NextResponse.json({ success: true });
   } catch (error) {

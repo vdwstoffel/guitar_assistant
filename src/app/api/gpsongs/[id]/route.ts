@@ -5,6 +5,7 @@ import * as path from "path";
 import { serializeGpSong } from "@/lib/gp/serialize";
 import { validateGpParent } from "@/lib/gp/parentLink";
 import { trackMixColumn } from "@/lib/gp/trackMix";
+import { syncLinkedTrackSpeed } from "@/lib/speedLinkSync";
 
 const MUSIC_DIR = process.env.MUSIC_DIR || "./music";
 
@@ -46,6 +47,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     data,
     include: { sections: { orderBy: { sortOrder: "asc" } } },
   });
+
+  // An imported tab on a lesson track counts toward that track's linked
+  // speed. Moving it between tracks changes the slowest tab of both.
+  if ("playbackSpeed" in data || "trackId" in data) {
+    await syncLinkedTrackSpeed(current.trackId);
+    if (row.trackId !== current.trackId) await syncLinkedTrackSpeed(row.trackId);
+  }
   return NextResponse.json(serializeGpSong(row));
 }
 
@@ -58,6 +66,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   // user can delete, while a file with no row is invisible litter nothing
   // can reach (re-importing that name simply overwrites it).
   await prisma.gpSong.delete({ where: { id } });
+  await syncLinkedTrackSpeed(row.trackId);
   await fs.unlink(path.resolve(path.join(MUSIC_DIR, row.filePath))).catch(() => {});
   return NextResponse.json({ success: true });
 }

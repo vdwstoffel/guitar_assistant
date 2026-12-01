@@ -3,6 +3,7 @@ import { validateGpParent } from "@/lib/gp/parentLink";
 import { importGpBytes } from "@/lib/gp/importGpBytes";
 import { gpImportDeps } from "@/lib/gp/gpImportDeps";
 import type { UploadResult } from "@/lib/gp/uploadErrors";
+import { syncLinkedTrackSpeed } from "@/lib/speedLinkSync";
 
 export async function POST(request: NextRequest) {
   try {
@@ -38,6 +39,10 @@ export async function POST(request: NextRequest) {
         });
       }
     }
+
+    // Imports start at normal speed; this only matters to a linked lesson
+    // track that had no tabs left to follow.
+    await syncLinkedTrackSpeed(trackId);
 
     return NextResponse.json({ results });
   } catch (err) {

@@ -23,6 +23,7 @@ Standalone play-along tracks (backing tracks, songs) that live outside the book 
 ### Audio Player
 - **Waveform visualization** - Powered by WaveSurfer.js
 - **Playback speed control** - Slow down or speed up for practice (saved per track)
+- **Link audio speed to tabs** - For a lesson track whose tabs are excerpts of the song, tick **🔗 Link audio speed to tabs** in its Tabs list and the recording plays at the speed of your slowest tab, never above 100%. Once every slow section is up to speed, the song is too: it follows live as a tab's speed changes, wherever it is changed. A 🔗 beside the speed control shows the link is on; setting the speed yourself (or clearing the in-progress pill) switches it off
 - **Markers** - Timestamp annotations shown on the waveform and in a markers bar; click a marker to jump to it (with an optional lead-in and beat-based count-in). Any marker can be set as a **stop point** so playback halts there
 - **A/B loop** - Set loop start/end points to repeat a section continuously, and **save named loops** per track to re-apply later
 - **Per-track volume & LUFS normalization** - Consistent loudness across tracks

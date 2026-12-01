@@ -57,6 +57,8 @@ export interface Track {
   tempo: number | null;
   timeSignature: string;
   playbackSpeed: number | null;
+  /** Playback speed follows the slowest tab (capped at 100%); see lib/speedLink. */
+  linkSpeedToTabs?: boolean;
   volume: number | null;
   lufs: number | null;
   notes: string | null;

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { syncLinkedTrackSpeed } from "@/lib/speedLinkSync";
 
 export async function GET(
   _request: NextRequest,
@@ -54,6 +55,10 @@ export async function POST(
         sortOrder: (lastTab?.sortOrder ?? -1) + 1,
       },
     });
+
+    // A new tab starts at normal speed, so it only matters to a linked
+    // track that had no tabs left to follow.
+    await syncLinkedTrackSpeed(trackId);
 
     return NextResponse.json(tab);
   } catch (error) {

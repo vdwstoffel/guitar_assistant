@@ -15,6 +15,7 @@ import MarkerNameDialog from "./MarkerNameDialog";
 import { usePracticeSessionTracker } from "@/hooks/usePracticeSessionTracker";
 import PlaybackSpeedControl from "./PlaybackSpeedControl";
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
+import { announceSpeedUnlinked } from "@/lib/speedLink";
 import { clampTrackVolume, resolveTrackVolume } from "@/lib/trackVolume";
 import {
   DEFAULT_DEVICE_ID,
@@ -256,6 +257,9 @@ function BottomPlayer({
     const clampedSpeed = clampPlaybackSpeed(speed);
     setPlaybackSpeed(clampedSpeed);
     if (track) {
+      // Setting the speed by hand breaks "link audio speed to tabs"; the
+      // save below unlinks on the server too.
+      if ('linkSpeedToTabs' in track && track.linkSpeedToTabs) announceSpeedUnlinked(track.id);
       // Dispatch custom event to notify InProgressIndicator components
       window.dispatchEvent(new CustomEvent('playbackSpeedChange', {
         detail: { trackId: track.id, speed: clampedSpeed }
@@ -1508,7 +1512,18 @@ function BottomPlayer({
           {/* Row 2: Secondary controls - Wrap on mobile */}
           <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 text-xs">
             {/* Speed */}
-            <PlaybackSpeedControl speed={playbackSpeed} onChange={handlePlaybackSpeed} />
+            <div className="flex items-center gap-1.5">
+              <PlaybackSpeedControl speed={playbackSpeed} onChange={handlePlaybackSpeed} />
+              {track && 'linkSpeedToTabs' in track && track.linkSpeedToTabs && (
+                <span
+                  title="Speed follows your slowest tab — change it to unlink"
+                  aria-label="Speed linked to tabs"
+                  className="text-sm cursor-default select-none"
+                >
+                  🔗
+                </span>
+              )}
+            </div>
 
             {/* Zoom - Hide on mobile */}
             <div className="hidden md:flex items-center gap-2">

@@ -31,6 +31,7 @@ import VideoPlayer from "@/components/VideoPlayer";
 import { AuthorSummary, BookSummary, Book, Track, TrackTab, Marker, JamTrack, JamTrackMarker, BookVideo, BookVideoMarker, SearchResultTrack, SearchResultBook, SearchResultJamTrack, SavedLoop, JamTrackLoop, GpSong } from "@/types";
 import { applySavedVolume, clampTrackVolume } from "@/lib/trackVolume";
 import { applySavedPlaybackSpeed, clampPlaybackSpeed } from "@/lib/playbackSpeed";
+import { SPEED_UNLINKED_EVENT, type SpeedUnlinkedDetail } from "@/lib/speedLink";
 import TrackTabsModal from "@/components/TrackTabsModal";
 import AddAudioDialog from "@/components/AddAudioDialog";
 import { focusPlayer } from "@/lib/playerFocus";
@@ -1298,6 +1299,54 @@ export default function Home() {
     );
     updateTracksInBookDetail(tracks => applySavedPlaybackSpeed(tracks, trackId, clamped));
   }, [updateTracksInBookDetail]);
+
+  // "Link audio speed to tabs" (lib/speedLink). The flag lives on the track,
+  // so every copy the page holds has to hear about it: the playing track
+  // (the player's 🔗), the book's list, and the Guitar Tabs list's snapshot
+  // (the toggle).
+  const setTrackSpeedLink = useCallback((trackId: string, linked: boolean) => {
+    const apply = (t: Track) =>
+      !!t.linkSpeedToTabs === linked ? t : { ...t, linkSpeedToTabs: linked };
+    setCurrentTrack(prev => (prev?.id === trackId ? apply(prev) : prev));
+    setTabsTrack(prev => (prev?.id === trackId ? apply(prev) : prev));
+    updateTrackInBookDetail(trackId, apply);
+  }, [updateTrackInBookDetail]);
+
+  // Setting the speed by hand breaks the link. The server unlinks on that
+  // same save; this keeps the page from waiting for a refetch to agree.
+  useEffect(() => {
+    const onUnlinked = (event: Event) => {
+      setTrackSpeedLink((event as CustomEvent<SpeedUnlinkedDetail>).detail.trackId, false);
+    };
+    window.addEventListener(SPEED_UNLINKED_EVENT, onUnlinked);
+    return () => window.removeEventListener(SPEED_UNLINKED_EVENT, onUnlinked);
+  }, [setTrackSpeedLink]);
+
+  const handleSpeedLinkToggle = useCallback(async (trackId: string, linked: boolean) => {
+    setTrackSpeedLink(trackId, linked);
+    try {
+      const res = await fetch(`/api/tracks/${trackId}/tempo`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ linkSpeedToTabs: linked }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch (error) {
+      console.error("Failed to save the speed link:", error);
+      setTrackSpeedLink(trackId, !linked);
+    }
+  }, [setTrackSpeedLink]);
+
+  // The Guitar Tabs list worked out a new speed for a linked track: mirror it
+  // into the page's copies and the open player. Nothing is saved here — the
+  // server stored the same value when the tab itself was saved
+  // (lib/speedLinkSync), or when the link was switched on.
+  const handleLinkedSpeed = useCallback((trackId: string, speed: number) => {
+    handleTrackPlaybackSpeedChange(trackId, speed);
+    window.dispatchEvent(new CustomEvent('playbackSpeedChange', {
+      detail: { trackId, speed: clampPlaybackSpeed(speed) },
+    }));
+  }, [handleTrackPlaybackSpeedChange]);
 
   const handleVideoVolumeChange = (videoId: string, volume: number) => {
     setSelectedVideo(prev => (prev?.id === videoId ? { ...prev, volume } : prev));
@@ -2831,6 +2880,8 @@ export default function Home() {
           onGpImport={(files) => handleGpImportOntoTrack(tabsTrack.id, files)}
           onGpDelete={handleGpSongDelete}
           onGpPatch={handleGpSongPatch}
+          onSpeedLinkChange={(linked) => handleSpeedLinkToggle(tabsTrack.id, linked)}
+          onLinkedSpeed={(speed) => handleLinkedSpeed(tabsTrack.id, speed)}
         />
       )}
 

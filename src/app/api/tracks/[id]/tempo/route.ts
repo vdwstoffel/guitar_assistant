@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { syncLinkedTrackSpeed } from "@/lib/speedLinkSync";
 
 interface UpdateTempoBody {
   tempo?: number | null;
   timeSignature?: string;
   playbackSpeed?: number | null;
   volume?: number | null;
+  /** Turn "link audio speed to tabs" on or off. */
+  linkSpeedToTabs?: boolean;
 }
 
 export async function PATCH(
@@ -15,7 +18,7 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body: UpdateTempoBody = await request.json();
-    const { tempo, timeSignature, playbackSpeed, volume } = body;
+    const { tempo, timeSignature, playbackSpeed, volume, linkSpeedToTabs } = body;
 
     // Validate tempo range if provided
     if (tempo !== null && tempo !== undefined && (tempo < 20 || tempo > 300)) {
@@ -50,7 +53,20 @@ export async function PATCH(
       );
     }
 
-    const updateData: { tempo?: number | null; timeSignature?: string; playbackSpeed?: number | null; volume?: number | null } = {};
+    if (linkSpeedToTabs !== undefined && typeof linkSpeedToTabs !== "boolean") {
+      return NextResponse.json(
+        { error: "linkSpeedToTabs must be true or false" },
+        { status: 400 }
+      );
+    }
+
+    const updateData: {
+      tempo?: number | null;
+      timeSignature?: string;
+      playbackSpeed?: number | null;
+      volume?: number | null;
+      linkSpeedToTabs?: boolean;
+    } = {};
     if (tempo !== undefined) {
       updateData.tempo = tempo;
     }
@@ -63,10 +79,21 @@ export async function PATCH(
     if (volume !== undefined) {
       updateData.volume = volume;
     }
+    if (linkSpeedToTabs !== undefined) {
+      updateData.linkSpeedToTabs = linkSpeedToTabs;
+    } else if (playbackSpeed !== undefined) {
+      // A speed sent here is the user setting it by hand (the player's
+      // control, or clearing the in-progress pill), which breaks the link to
+      // the tabs. The link's own writes go through syncLinkedTrackSpeed.
+      updateData.linkSpeedToTabs = false;
+    }
 
-    const updatedTrack = await prisma.track.update({
+    await prisma.track.update({ where: { id }, data: updateData });
+    // Turning the link on snaps straight to the slowest tab.
+    if (linkSpeedToTabs === true) await syncLinkedTrackSpeed(id);
+
+    const updatedTrack = await prisma.track.findUniqueOrThrow({
       where: { id },
-      data: updateData,
       include: {
         markers: {
           orderBy: { timestamp: "asc" },

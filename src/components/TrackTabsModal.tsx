@@ -8,6 +8,7 @@ import GpSongPlayer from "./gp/GpSongPlayer";
 import { usePracticeSessionTracker } from "@/hooks/usePracticeSessionTracker";
 import { emptyTabTex } from "@/lib/tabscore/emptyTab";
 import { DEFAULT_PLAYBACK_SPEED } from "@/lib/playbackSpeed";
+import { linkedTrackSpeed } from "@/lib/speedLink";
 
 // A minimal but valid AlphaTex document for a freshly-created tab: a tempo
 // header, the track separator, and one bar of rests. parseTex (see
@@ -33,6 +34,10 @@ interface TrackTabsModalProps {
   onGpImport: (files: FileList) => Promise<string | null>;
   onGpDelete: (id: string) => void;
   onGpPatch: (id: string, patch: Partial<GpSong>) => void;
+  /** Switch "link audio speed to tabs" on or off for this track. */
+  onSpeedLinkChange: (linked: boolean) => void;
+  /** A linked track's slowest tab changed: play the recording at `speed`. */
+  onLinkedSpeed: (speed: number) => void;
 }
 
 // Where the editor sits relative to the page behind it. Tabs are written
@@ -88,12 +93,30 @@ export default function TrackTabsModal({
   onGpImport,
   onGpDelete,
   onGpPatch,
+  onSpeedLinkChange,
+  onLinkedSpeed,
 }: TrackTabsModalProps) {
   const [tabs, setTabs] = useState<TrackTab[]>(track.tabs ?? []);
   // Imports are not copied into local state the way scored tabs are: they
   // live in page.tsx, which owns every GpSong in the app, so an import or a
   // delete refreshes them there and arrives back as a prop.
   const rows = useMemo(() => trackTabRows(tabs, gpSongs), [tabs, gpSongs]);
+
+  // "Link audio speed to tabs": the recording follows the slowest row. The
+  // rows are the freshest copy of the tabs anywhere on the page — the editor
+  // and the player both save through this list — so the value is derived
+  // here and pushed out whenever it moves, which is what makes the audio
+  // change while a tab's speed is being changed. The server applies the same
+  // rule on every tab save, so this only has to update what is on screen.
+  const linked = !!track.linkSpeedToTabs;
+  const linkedSpeed = useMemo(() => linkedTrackSpeed(rows.map((r) => r.speed)), [rows]);
+  const onLinkedSpeedRef = useRef(onLinkedSpeed);
+  useEffect(() => {
+    onLinkedSpeedRef.current = onLinkedSpeed;
+  });
+  useEffect(() => {
+    if (linked && linkedSpeed !== null) onLinkedSpeedRef.current(linkedSpeed);
+  }, [linked, linkedSpeed]);
   // The id, not the row: a row is a snapshot built from props, and the
   // player writes back through onGpPatch, so holding the object would pin
   // the dock to the state it opened in — the part and speed it reverted to
@@ -364,6 +387,29 @@ export default function TrackTabsModal({
           {/* Footer: the two ways a tab gets here — write one, or import one. */}
           {!showAddForm && (
             <div className="px-4 py-3 border-t border-gray-700 shrink-0">
+              {/* Off with no tabs (nothing to follow), but a linked track
+                  whose last tab went can still be switched off. */}
+              <label
+                className={`flex items-start gap-2 mb-3 ${
+                  rows.length === 0 && !linked ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={linked}
+                  disabled={rows.length === 0 && !linked}
+                  onChange={(e) => onSpeedLinkChange(e.target.checked)}
+                  className="mt-0.5 accent-green-600"
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm text-gray-200">🔗 Link audio speed to tabs</span>
+                  <span className="block text-xs text-gray-500">
+                    {linked && linkedSpeed !== null
+                      ? `The recording plays at your slowest tab's speed — now ${linkedSpeed}%. Changing the audio speed yourself unlinks it.`
+                      : "Plays the recording at your slowest tab's speed (max 100%)."}
+                  </span>
+                </span>
+              </label>
               <div className="flex gap-2">
                 <button
                   onClick={() => setShowAddForm(true)}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, memo } from "react";
+import { announceSpeedUnlinked } from "@/lib/speedLink";
 
 const InProgressIndicator = memo(function InProgressIndicator({
   trackId,
@@ -46,6 +47,9 @@ const InProgressIndicator = memo(function InProgressIndicator({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ playbackSpeed: null }),
     }).catch(err => console.error("Failed to clear playback speed:", err));
+    // Clearing the speed is setting it by hand, so it breaks a lesson
+    // track's link to its tabs (the PATCH above unlinks on the server).
+    if (!isJamTrack) announceSpeedUnlinked(trackId);
     // Notify BottomPlayer if it's playing this track
     window.dispatchEvent(new CustomEvent('playbackSpeedChange', {
       detail: { trackId, speed: 100 }
