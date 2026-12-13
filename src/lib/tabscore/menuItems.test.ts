@@ -290,7 +290,7 @@ describe("menuStaysOpen: what closes the menu and what keeps it open", () => {
   });
 
   it("closes it after a command that changes the layout or goes elsewhere, whatever it did", () => {
-    for (const kind of ["insertBeat", "deleteBeat", "addBar", "deleteBar", "fixBar", "duplicate", "selectAll", "clearSelection", "playPause", "undo", "redo", "showHelp"] as const) {
+    for (const kind of ["insertBeat", "deleteBeat", "addBar", "deleteBar", "fixBar", "duplicate", "selectAll", "clearSelection", "playStop", "undo", "redo", "showHelp"] as const) {
       expect(menuStaysOpen(kind, "note", here, here, false), kind).toBe(false);
     }
   });

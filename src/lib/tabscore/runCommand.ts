@@ -65,7 +65,7 @@ export interface CommandDeps {
   preview(prev: Caret, next: Caret, source: PreviewSource): void;
   undo(): void;
   redo(): void;
-  playPause(): void;
+  playStop(): void;
   toggleHelp(): void;
   /** Enter, the Menu key and Shift+F10: the note menu at the caret. */
   openMenu(): void;
@@ -96,11 +96,11 @@ export function runCommand(command: ChordCommand, deps: CommandDeps): void {
     deps.redo();
     return;
   }
-  if (command.kind === "playPause") {
+  if (command.kind === "playStop") {
     const c0 = deps.caret();
     deps.setDigits(null); // see undo's comment in TabEditor
-    deps.preview(c0, c0, { kind: "command", command: "playPause", accepted: true });
-    deps.playPause();
+    deps.preview(c0, c0, { kind: "command", command: "playStop", accepted: true });
+    deps.playStop();
     return;
   }
   // Also exempt, and for a stronger reason than the three above: the
@@ -336,7 +336,7 @@ export function runCommand(command: ChordCommand, deps: CommandDeps): void {
     default: {
       // Exhaustiveness check: a compile error here means a new ChordCommand
       // kind was added to keymap.ts without being handled above (undo, redo,
-      // playPause, showHelp, openMenu, setFret, moveBeat, moveString and the
+      // playStop, showHelp, openMenu, setFret, moveBeat, moveString and the
       // two selection extends are narrowed out by the early returns above
       // this switch).
       const exhaustiveCheck: never = command;

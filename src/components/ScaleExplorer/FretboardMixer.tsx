@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ScaleType } from '@/lib/musicTheory';
 import type { BackingTrack } from '@/types';
 import { applySavedVolume, clampTrackVolume } from '@/lib/trackVolume';
@@ -180,10 +180,10 @@ export default function FretboardMixer({ root, scaleType, onSelectScale, onTrack
   // Space plays and pauses, as in Lessons — but not while typing, choosing in
   // a select, or working in the picker or a dialog, and not while something
   // opened over the page has claimed the keyboard.
-  const spaceBlocked = pickerOpen || showAdd || editing !== null;
+  const keysBlocked = pickerOpen || showAdd || editing !== null;
   const canPlay = loadedSong !== null && audioUrl !== null && !loadError;
   useEffect(() => {
-    if (!canPlay || spaceBlocked) return;
+    if (!canPlay || keysBlocked) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.repeat) return;
       if (globalShortcutsClaimed()) return;
@@ -193,7 +193,28 @@ export default function FretboardMixer({ root, scaleType, onSelectScale, onTrack
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canPlay, spaceBlocked]);
+  }, [canPlay, keysBlocked]);
+
+  // + (or =, its unshifted key) and - step the level by 5, as in Lessons,
+  // under the same guards as Space. The volume slider is exempt from the
+  // typing check, so the keys still work right after dragging it. Ctrl/Cmd
+  // with them is left to the browser's zoom.
+  const stepVolume = useEffectEvent((delta: number) => handleVolume(volume + delta));
+  const hasSong = loadedSong !== null;
+  useEffect(() => {
+    if (!hasSong || keysBlocked) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const delta = e.key === '+' || e.key === '=' ? 5 : e.key === '-' ? -5 : 0;
+      if (delta === 0) return;
+      if (globalShortcutsClaimed()) return;
+      if ((e.target as Element | null)?.closest?.('input:not([type="range"]), textarea, select, [contenteditable]')) return;
+      e.preventDefault();
+      stepVolume(delta);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hasSong, keysBlocked]);
 
   const iconButton =
     'w-8 h-8 rounded flex items-center justify-center text-amber-200/80 enabled:hover:bg-amber-900/50 disabled:opacity-30 disabled:cursor-not-allowed';

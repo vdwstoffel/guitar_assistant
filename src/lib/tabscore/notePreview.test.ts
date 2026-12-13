@@ -33,7 +33,7 @@ const EDITS = [
 const OTHERS = [
   "moveBeat",
   "moveString",
-  "playPause",
+  "playStop",
   "undo",
   "redo",
   "showHelp",
@@ -80,7 +80,7 @@ describe("previewAction", () => {
     expect(previewAction(at(0, 1), at(0, 1), command("showHelp"))).toBe("none");
   });
 
-  it.each(["playPause", "undo", "redo"] as const)("%s cancels", (kind) => {
+  it.each(["playStop", "undo", "redo"] as const)("%s cancels", (kind) => {
     expect(previewAction(at(0, 1), at(0, 1), command(kind))).toBe("cancel");
   });
 

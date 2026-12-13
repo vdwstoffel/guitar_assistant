@@ -65,7 +65,7 @@ function editor(text: string, caret: Caret, anchor: BeatPos | null = null) {
     preview: (prev, next, source) => state.previews.push(previewAction(prev, next, source)),
     undo: () => state.calls.push("undo"),
     redo: () => state.calls.push("redo"),
-    playPause: () => state.calls.push("playPause"),
+    playStop: () => state.calls.push("playStop"),
     toggleHelp: () => state.calls.push("toggleHelp"),
     openMenu: () => state.calls.push("openMenu"),
   };
@@ -189,7 +189,7 @@ const CASES: { [K in ChordCommand["kind"]]: Case } = {
       };
     },
   },
-  playPause: { command: { kind: "playPause" }, caret: at(0, 1), want: () => ({ ...edited(null, at(0, 1)), previews: ["cancel"], calls: ["playPause"] }) },
+  playStop: { command: { kind: "playStop" }, caret: at(0, 1), want: () => ({ ...edited(null, at(0, 1)), previews: ["cancel"], calls: ["playStop"] }) },
   undo: { command: { kind: "undo" }, caret: at(0, 1), want: () => ({ ...edited(null, at(0, 1)), previews: [], calls: ["undo"] }) },
   redo: { command: { kind: "redo" }, caret: at(0, 1), want: () => ({ ...edited(null, at(0, 1)), previews: [], calls: ["redo"] }) },
   showHelp: { command: { kind: "showHelp" }, caret: at(0, 1), want: () => ({ ...edited(null, at(0, 1)), previews: [], calls: ["toggleHelp"] }) },
@@ -231,7 +231,7 @@ describe("runCommand: the rules around the dispatch", () => {
 
   it("openMenu keeps the selection, and runs while the tab does not parse — as undo, redo, play and help do", () => {
     const broken = doc("3.6.4 (((");
-    for (const kind of ["openMenu", "undo", "redo", "playPause", "showHelp"] as const) {
+    for (const kind of ["openMenu", "undo", "redo", "playStop", "showHelp"] as const) {
       const e = editor(broken, at(0, 0), kind === "openMenu" ? SELECTED : null);
       runCommand({ kind }, e.deps);
       expect(e.state.notices, kind).toEqual([]);
@@ -285,7 +285,7 @@ describe("runCommand: the rules around the dispatch", () => {
   it("every other command says the tab does not parse and changes nothing", () => {
     const broken = doc("3.6.4 (((");
     for (const [kind, c] of Object.entries(CASES)) {
-      if (["openMenu", "undo", "redo", "playPause", "showHelp"].includes(kind)) continue;
+      if (["openMenu", "undo", "redo", "playStop", "showHelp"].includes(kind)) continue;
       const e = editor(broken, at(0, 0));
       runCommand(c.command, e.deps);
       expect(e.state.text, kind).toBe(broken);

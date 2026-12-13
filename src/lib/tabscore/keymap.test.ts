@@ -182,9 +182,9 @@ describe("matchChord — every binding resolves to its command", () => {
     });
   });
 
-  it("space -> playPause (both the modern and legacy key values)", () => {
-    expect(matchChord(ev(" "))).toEqual({ kind: "playPause" });
-    expect(matchChord(ev("Spacebar"))).toEqual({ kind: "playPause" });
+  it("space -> playStop (both the modern and legacy key values)", () => {
+    expect(matchChord(ev(" "))).toEqual({ kind: "playStop" });
+    expect(matchChord(ev("Spacebar"))).toEqual({ kind: "playStop" });
   });
 
   it("Ctrl/Cmd+Z -> undo, +Shift -> redo", () => {
@@ -263,9 +263,9 @@ describe("matchChord — exhaustive modifier cross-product", () => {
       command: () => ({ kind: "redo" }),
     },
     {
-      name: "playPause",
+      name: "playStop",
       matches: (e) => !ctrlOrMeta(e) && !e.altKey && (e.key === " " || e.key === "Spacebar"),
-      command: () => ({ kind: "playPause" }),
+      command: () => ({ kind: "playStop" }),
     },
     {
       name: "setFret",
@@ -548,7 +548,7 @@ const EVERY_KIND: { [K in ChordCommand["kind"]]: Extract<ChordCommand, { kind: K
   selectAll: { kind: "selectAll" },
   clearSelection: { kind: "clearSelection" },
   duplicate: { kind: "duplicate" },
-  playPause: { kind: "playPause" },
+  playStop: { kind: "playStop" },
   undo: { kind: "undo" },
   redo: { kind: "redo" },
   showHelp: { kind: "showHelp" },
@@ -585,7 +585,7 @@ describe("claims and actsOnSelection, kind by kind", () => {
     selectAll: { idle: true, selecting: true },
     clearSelection: { idle: false, selecting: true },
     duplicate: { idle: true, selecting: true },
-    playPause: { idle: true, selecting: true },
+    playStop: { idle: true, selecting: true },
     undo: { idle: true, selecting: true },
     redo: { idle: true, selecting: true },
     showHelp: { idle: true, selecting: true },
@@ -621,7 +621,7 @@ describe("claims and actsOnSelection, kind by kind", () => {
     selectAll: true,
     clearSelection: true,
     duplicate: true,
-    playPause: false,
+    playStop: false,
     undo: false,
     redo: false,
     showHelp: false,
@@ -660,7 +660,7 @@ describe("claims and actsOnSelection, kind by kind", () => {
     selectAll: true,
     clearSelection: true,
     duplicate: true,
-    playPause: true,
+    playStop: true,
     undo: true,
     redo: true,
     showHelp: true,

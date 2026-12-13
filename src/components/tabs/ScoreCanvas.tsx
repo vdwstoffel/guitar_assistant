@@ -125,6 +125,12 @@ export type MenuRequest =
 
 export interface ScoreCanvasHandle {
   playPause(): void;
+  /**
+   * Play, or — while playing or counting in — stop and rewind to the start
+   * (of the practice section when one is set), so the next call plays from
+   * the top again. What Space does.
+   */
+  playStop(): void;
   stop(): void;
   /** Drop any drag-selected practice range. */
   clearLoop(): void;
@@ -848,6 +854,20 @@ const ScoreCanvas = forwardRef<ScoreCanvasHandle, ScoreCanvasProps>(function Sco
             api.pause();
           } else {
             // A preview still ringing would sound over the count-in.
+            previewSynthRef.current?.stop();
+            api.play();
+          }
+        } catch {
+          /* ignore */
+        }
+      },
+      playStop: () => {
+        const api = apiRef.current;
+        if (!api) return;
+        try {
+          if (isPlayingRef.current) {
+            api.stop();
+          } else {
             previewSynthRef.current?.stop();
             api.play();
           }

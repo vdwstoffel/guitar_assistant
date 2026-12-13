@@ -95,7 +95,7 @@ function commandAction(
       return "none";
     // Playback must not be talked over, and undo and redo can leave the caret
     // on beats the user did not choose.
-    case "playPause":
+    case "playStop":
     case "undo":
     case "redo":
       return "cancel";

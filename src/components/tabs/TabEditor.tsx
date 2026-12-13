@@ -721,7 +721,7 @@ export default function TabEditor({
       preview: notePreview,
       undo,
       redo,
-      playPause: () => scoreCanvasRef.current?.playPause(),
+      playStop: () => scoreCanvasRef.current?.playStop(),
       toggleHelp: () => setShowHelp((prev) => !prev),
       openMenu: openMenuFromKeys,
     }),
@@ -794,12 +794,23 @@ export default function TabEditor({
   // started the TRACK playing instead of the tab.
   useEffect(() => claimGlobalShortcuts(), []);
 
+  // The toolbar's Play/Pause button: a real pause, to pick up mid-way.
   const handlePlayPause = useCallback(() => {
     setAnchor(null);
-    notePreview(caretRef.current, caretRef.current, { kind: "command", command: "playPause", accepted: true });
+    cancelPreview();
     scoreCanvasRef.current?.playPause();
     // Keep focus on the canvas so Space stays meaningful after a click;
     // otherwise focus sits on the button and Space just re-presses it.
+    containerRef.current?.focus();
+  }, [cancelPreview, setAnchor]);
+
+  // Space: play, or stop and rewind, so the next Space plays from the top
+  // (of the practice section, when one is dragged out) — the user asked for
+  // a key that always restarts the passage they are drilling.
+  const handlePlayStop = useCallback(() => {
+    setAnchor(null);
+    notePreview(caretRef.current, caretRef.current, { kind: "command", command: "playStop", accepted: true });
+    scoreCanvasRef.current?.playStop();
     containerRef.current?.focus();
   }, [notePreview, setAnchor]);
 
@@ -822,11 +833,11 @@ export default function TabEditor({
         shiftKey: event.shiftKey,
         altKey: event.altKey,
         repeat: event.repeat,
-      })?.kind !== "playPause") {
+      })?.kind !== "playStop") {
         return;
       }
       event.preventDefault();
-      handlePlayPause();
+      handlePlayStop();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -1540,7 +1551,7 @@ export default function TabEditor({
             type="button"
             disabled={!parsed.ok}
             onClick={handlePlayPause}
-            title={isPlaying ? "Pause (Space)" : "Play (Space)"}
+            title={isPlaying ? "Pause" : "Play (Space)"}
             aria-label={isPlaying ? "Pause" : "Play"}
             className="px-2 py-1 text-xs rounded bg-gray-600 border border-gray-500 text-gray-300 hover:bg-gray-500 hover:text-white focus:outline-none focus:border-blue-500 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-gray-600 disabled:hover:text-gray-300"
           >
@@ -1550,7 +1561,7 @@ export default function TabEditor({
             type="button"
             disabled={!parsed.ok}
             onClick={handleStop}
-            title="Stop"
+            title={isPlaying ? "Stop (Space)" : "Stop"}
             aria-label="Stop"
             className="px-2 py-1 text-xs rounded bg-gray-600 border border-gray-500 text-gray-300 hover:bg-gray-500 hover:text-white focus:outline-none focus:border-blue-500 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-gray-600 disabled:hover:text-gray-300"
           >

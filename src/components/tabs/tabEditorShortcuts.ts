@@ -18,7 +18,11 @@ export const TAB_EDITOR_SHORTCUTS: ShortcutGroup[] = [
   {
     group: "Playback",
     items: [
-      { keys: ["Space"], description: "Play / Pause (or use the toolbar)" },
+      {
+        keys: ["Space"],
+        description:
+          "Play / Stop — stopping goes back to the start (or the start of the section you dragged out), so Space plays it from the top again. The toolbar's Pause keeps your place",
+      },
       {
         keys: ["Drag"],
         description: "Drag across the score to pick a section to practise (whole bars)",

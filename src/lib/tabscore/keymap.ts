@@ -41,7 +41,7 @@ export type ChordCommand =
   | { kind: "selectAll" }
   | { kind: "clearSelection" }
   | { kind: "duplicate" }
-  | { kind: "playPause" }
+  | { kind: "playStop" }
   | { kind: "undo" }
   | { kind: "redo" }
   | { kind: "showHelp" }
@@ -102,7 +102,7 @@ export function matchChord(e: ChordEvent): ChordCommand | null {
   // Alt+Space opens the window system menu on Windows; Ctrl+Space toggles
   // the OS input method in some locales; Cmd+Space is macOS Spotlight.
   if (!hasCtrlOrMeta && !hasAlt && (key === " " || key === "Spacebar")) {
-    return { kind: "playPause" };
+    return { kind: "playStop" };
   }
 
   if (!hasCtrlOrMeta && /^[0-9]$/.test(key)) {
@@ -292,7 +292,7 @@ export function actsOnSelection(kind: ChordCommand["kind"]): boolean {
     case "toggleTuplet":
     case "makeRest":
     case "fixBar":
-    case "playPause":
+    case "playStop":
     case "undo":
     case "redo":
     case "showHelp":
@@ -323,7 +323,7 @@ export function closesMenu(kind: ChordCommand["kind"]): boolean {
     case "duplicate":
     case "selectAll":
     case "clearSelection":
-    case "playPause":
+    case "playStop":
     case "undo":
     case "redo":
     case "showHelp":
