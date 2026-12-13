@@ -6,7 +6,7 @@ import { describeCaCertificate } from "@/lib/caCertificate";
 // dev server running outside Docker can point at the real host instead.
 const UPSTREAM_HOST = process.env.CA_UPSTREAM_HOST ?? "caddy";
 
-// Caddy exposes /rootca.crt only on its explicit `http://192.168.129.11,
+// Caddy exposes /rootca.crt only on its explicit `http://192.168.129.153,
 // http://localhost` site; a request arriving as Host: caddy falls through to
 // the catch-all that redirects to HTTPS, where the certificate does not cover
 // the name "caddy". Sending Host: localhost lands on the right site.

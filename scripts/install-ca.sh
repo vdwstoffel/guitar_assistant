@@ -10,7 +10,7 @@
 # Run this once per machine. It is idempotent, so re-running after a browser
 # install or a new Firefox profile is safe and is the intended way to fix one.
 #
-#   ./scripts/install-ca.sh                  # defaults to 192.168.129.11
+#   ./scripts/install-ca.sh                  # defaults to 192.168.129.153
 #   ./scripts/install-ca.sh --skip-system    # browsers only, no root needed
 #   GUITAR_ASSISTANT_HOST=10.0.0.5 ./scripts/install-ca.sh
 #
@@ -27,7 +27,7 @@ for arg in "$@"; do
   esac
 done
 
-HOST="${GUITAR_ASSISTANT_HOST:-192.168.129.11}"
+HOST="${GUITAR_ASSISTANT_HOST:-192.168.129.153}"
 NICKNAME="Guitar Assistant Caddy Local CA"
 BASENAME="guitar-assistant-root-ca.crt"
 

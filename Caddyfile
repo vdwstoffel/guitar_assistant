@@ -11,19 +11,23 @@
 # (Windows) on each machine on the LAN; both fetch the root CA from the
 # /rootca.crt route below and install it into the system and browser stores.
 #
-# Two things invalidate every installed copy, so avoid them:
-#   - deleting the `caddy_data` volume (Caddy mints a brand-new root CA)
-#   - changing the LAN IP below (certificates are bound to it — pin the address
-#     with a DHCP reservation on the router)
+# Deleting the `caddy_data` volume invalidates every installed copy (Caddy
+# mints a brand-new root CA), so don't.
+#
+# Changing the LAN IP below does NOT: Caddy issues a certificate for the new
+# address from the same root CA, so machines that already trust it see no
+# warning. Only bookmarks and the install scripts' default address need to
+# follow. The address is the NUC's wired one (enp1s0) — Wi-Fi is off on
+# purpose — so pin it with a DHCP reservation on the router.
 {
 	admin off
 	# If the client doesn't send SNI (some browsers/clients omit it for raw
 	# IPs), fall back to the LAN IP cert so the handshake still succeeds.
-	default_sni 192.168.129.11
+	default_sni 192.168.129.153
 }
 
 # Add additional hostnames/IPs here as needed.
-https://192.168.129.11, https://localhost {
+https://192.168.129.153, https://localhost {
 	tls internal
 
 	# Stream large audio/PDF files without buffering them in memory.
@@ -35,7 +39,7 @@ https://192.168.129.11, https://localhost {
 # An explicit http:// site for these hosts, which also suppresses Caddy's
 # automatic HTTP->HTTPS redirect for them. That redirect is host-matched, so it
 # sorts ahead of a catch-all `:80` block and would otherwise shadow /rootca.crt.
-http://192.168.129.11, http://localhost {
+http://192.168.129.153, http://localhost {
 	# Serve the local CA over plain HTTP, so a machine that does not trust it
 	# yet can still fetch it without hitting the very warning it is meant to
 	# cure.

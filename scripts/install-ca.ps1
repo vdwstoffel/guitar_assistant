@@ -37,7 +37,7 @@
 [CmdletBinding()]
 param(
     # Do not name this $Host — that is a reserved PowerShell automatic variable.
-    [string] $HostAddress = "192.168.129.11",
+    [string] $HostAddress = "192.168.129.153",
 
     # SHA-256 of the CA Caddy minted on 2026-05-31, valid until 2036-04-08.
     # Pinning it means the plain-HTTP download cannot be substituted by anyone

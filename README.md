@@ -171,7 +171,7 @@ The Docker image includes:
 
 ## HTTPS on the Local Network
 
-Caddy serves the app over HTTPS at `https://192.168.129.11`, which is what makes
+Caddy serves the app over HTTPS at `https://192.168.129.153`, which is what makes
 microphone recording work (browsers only expose `getUserMedia` on a secure
 origin). It signs its certificates with its own private CA, so the first visit
 from any machine shows:
@@ -213,7 +213,7 @@ included:
 
 ```powershell
 $f = Join-Path $env:TEMP 'ga-ca.crt'
-Invoke-WebRequest http://192.168.129.11/rootca.crt -OutFile $f -UseBasicParsing
+Invoke-WebRequest http://192.168.129.153/rootca.crt -OutFile $f -UseBasicParsing
 $c = New-Object Security.Cryptography.X509Certificates.X509Certificate2 $f
 $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash($c.RawData) | ForEach-Object { $_.ToString('X2') })
 if ($h -ne '1AFC17066F2ECFD976D7866F36CAD7E413CF67EA727574D76A56639A48BE5367') { throw "FINGERPRINT MISMATCH: $h" }
@@ -244,7 +244,7 @@ is idempotent.
 
 ### Phones and tablets
 
-Open `http://192.168.129.11/rootca.crt` in the device's browser. Android offers
+Open `http://192.168.129.153/rootca.crt` in the device's browser. Android offers
 to install it directly; on iOS, install the downloaded profile under
 **Settings → General → VPN & Device Management**, then enable it under
 **Settings → General → About → Certificate Trust Settings**.
