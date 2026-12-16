@@ -37,3 +37,14 @@ export function tuningMidi(presetId: string): number[] {
 export function tuningLabel(presetId: string): string {
   return preset(presetId).label;
 }
+
+/**
+ * The open strings' names for a tab's line labels, HIGH string first ("Eb",
+ * "F#"). As in printed tab, the top string is lower-cased when it has the same
+ * name as the bottom one, so the two can be told apart ("e" … "E").
+ */
+export function stringLabels(presetId: string): string[] {
+  const names = preset(presetId).notes.map((n) => n.replace(/-?\d+$/, "").replace(/^[a-g]/, (c) => c.toUpperCase()));
+  if (names.length > 1 && names[0] === names[names.length - 1]) names[0] = names[0].toLowerCase();
+  return names;
+}

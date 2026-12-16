@@ -11,6 +11,9 @@ import { RiffGoneError, deleteRiff, errorText, inRiffOrder, patchRiff } from "./
 import { useRiffMix } from "./useRiffMix";
 import { useRiffParts } from "./useRiffParts";
 import { useRiffTransport } from "./useRiffTransport";
+import { useSketchSave } from "./useSketchSave";
+import { bassTuningFor } from "@/lib/songwriting/bassTunings";
+import { stringLabels } from "@/lib/songwriting/tunings";
 import { deletePartQuestion, deleteRiffQuestion } from "@/lib/songwriting/partTakes";
 import { chordName, type ProgressionChord } from "@/lib/songwriting/theory";
 import { applyMixEdits } from "@/lib/songwriting/riffMix";
@@ -91,6 +94,10 @@ export default function RiffDetail({ riff, partId, onRiffChange, onPickPart, onD
     [riff, edits, mix.edits],
   );
   const parts = useRiffParts(riffId, { onRiffChange, onGone });
+  const sketches = useSketchSave(riffId, { onRiffChange, onGone });
+  // Tab notes' line names follow the riff's tuning as shown (a header change shows at once).
+  const guitarLabels = useMemo(() => stringLabels(shown.tuning), [shown.tuning]);
+  const bassLabels = useMemo(() => stringLabels(bassTuningFor(shown.tuning)), [shown.tuning]);
 
   // Play riff, the take players and a take being recorded over its guide.
   const { player, takes, players, toggleRiff, record, stopRecording, hush, silence } = useRiffTransport(shown);
@@ -175,6 +182,7 @@ export default function RiffDetail({ riff, partId, onRiffChange, onPickPart, onD
           <div className={LABEL}>Parts</div>
           {takes.message && <p role="alert" className="text-sm text-red-400">{takes.message}</p>}
           {parts.error && <p role="alert" className="text-sm text-red-400">{parts.error}</p>}
+          {sketches.error && <p role="alert" className="text-sm text-red-400">{sketches.error}</p>}
           {shown.parts.map((part) => (
             <PartRow
               key={part.id}
@@ -194,6 +202,8 @@ export default function RiffDetail({ riff, partId, onRiffChange, onPickPart, onD
               }}
               onListen={(listen) => mix.setPart(part.id, { listen })}
               onDelete={() => removePart(part)}
+              sketchLabels={part.kind === "bass" ? bassLabels : guitarLabels}
+              onSketchChange={(sketch) => sketches.save(part.id, sketch)}
             />
           ))}
           <div className="flex flex-wrap gap-2">

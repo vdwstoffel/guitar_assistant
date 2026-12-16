@@ -50,6 +50,7 @@ export type PartPatch = {
   name?: string;
   trimStart?: number;
   trimEnd?: number;
+  sketch?: string | null;
 } & PartMix;
 
 const partUrl = (riffId: string, partId: string) =>
@@ -71,6 +72,13 @@ async function partRequest<T>(riffId: string, url: string, init: RequestInit): P
 
 export const patchPart = (riffId: string, partId: string, body: PartPatch) =>
   partRequest<{ part: RiffPart; riff: Riff }>(riffId, partUrl(riffId, partId), json("PATCH", body));
+/**
+ * A part patch sent as the page goes away (reload, tab closed): `keepalive`
+ * lets it outlive the page, so nothing waits for it and its answer is ignored.
+ */
+export function patchPartOnUnload(riffId: string, partId: string, body: PartPatch): void {
+  fetch(partUrl(riffId, partId), { ...json("PATCH", body), keepalive: true }).catch(() => {});
+}
 /** A new part, named and placed last by the server (ruling 4). */
 export const addPart = (riffId: string, kind: RiffPart["kind"]) =>
   request<{ part: RiffPart; riff: Riff }>(`/api/riffs/${encodeURIComponent(riffId)}/parts`, json("POST", { kind }));

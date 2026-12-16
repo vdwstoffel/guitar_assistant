@@ -4,6 +4,7 @@ import * as path from "path";
 import { prisma } from "@/lib/prisma";
 import { riffAudioDir, riffWriteBack, validTrim } from "@/lib/songwriting/riffs";
 import { riffToJson } from "@/lib/songwriting/riffJson";
+import { MAX_SKETCH_JSON } from "@/lib/songwriting/tabSketch";
 
 const MUSIC_DIR = process.env.MUSIC_DIR || "./music";
 
@@ -34,7 +35,15 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
       level?: number;
       muted?: boolean;
       soloed?: boolean;
+      sketch?: string | null;
     } = {};
+    if (body.sketch !== undefined) {
+      // Not parsed here: parseSketch makes whatever is stored safe on read.
+      if (body.sketch !== null && (typeof body.sketch !== "string" || body.sketch.length > MAX_SKETCH_JSON)) {
+        return NextResponse.json({ error: "sketch must be a string or null" }, { status: 400 });
+      }
+      data.sketch = body.sketch;
+    }
     if (body.listen !== undefined) {
       if (body.listen !== "tab" && body.listen !== "recording") {
         return NextResponse.json({ error: 'listen must be "tab" or "recording"' }, { status: 400 });

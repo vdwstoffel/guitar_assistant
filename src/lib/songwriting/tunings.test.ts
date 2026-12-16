@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyTabTex } from "../tabscore/emptyTab";
 import { readTuningId, setTuning } from "../tabscore/commands/tuning";
-import { SESSION_TUNING_IDS, tuningLabel, tuningMidi } from "./tunings";
+import { SESSION_TUNING_IDS, stringLabels, tuningLabel, tuningMidi } from "./tunings";
 
 describe("tuningMidi", () => {
   it("lists MIDI notes lowest string first", () => {
@@ -15,6 +15,15 @@ describe("tuningMidi", () => {
       expect(tuningMidi(id)).toHaveLength(6);
       expect(tuningLabel(id)).toBeTruthy();
     }
+  });
+});
+
+describe("stringLabels", () => {
+  it("lists names high string first, the top one lower-cased when it repeats the bottom", () => {
+    expect(stringLabels("standard")).toEqual(["e", "B", "G", "D", "A", "E"]);
+    expect(stringLabels("c-standard")).toEqual(["c", "G", "Eb", "Bb", "F", "C"]);
+    expect(stringLabels("drop-d")).toEqual(["E", "B", "G", "D", "A", "D"]);
+    expect(stringLabels("bass-standard")).toEqual(["G", "D", "A", "E"]);
   });
 });
 

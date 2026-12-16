@@ -354,6 +354,8 @@ export interface RiffPart {
   muted: boolean;
   soloed: boolean;
   playbackSpeed: number | null;
+  /** Quick tab notes as JSON (lib/songwriting/tabSketch); null when empty. */
+  sketch: string | null;
 }
 
 export interface Riff {

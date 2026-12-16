@@ -410,6 +410,8 @@ model RiffPart {
   soloed        Boolean @default(false)
   /// Editor practice speed, as TrackTab
   playbackSpeed Int?
+  /// Quick tab notes, JSON (lib/songwriting/tabSketch); no timing, never played
+  sketch        String?
 
   @@index([riffId])
 }

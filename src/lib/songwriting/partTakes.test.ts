@@ -27,6 +27,7 @@ const part = (id: string, over: Partial<RiffPart> = {}): RiffPart => ({
   muted: false,
   soloed: false,
   playbackSpeed: null,
+  sketch: null,
   ...over,
 });
 

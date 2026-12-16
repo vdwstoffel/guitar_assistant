@@ -1,6 +1,7 @@
 "use client";
 
 import DraftInput from "./DraftInput";
+import TabSketch from "./TabSketch";
 import TakePlayer from "./TakePlayer";
 import { ListenSwitch } from "./RiffMixer";
 import type { PartTakes } from "./usePartTakes";
@@ -39,6 +40,10 @@ export interface PartRowProps {
   onTrim(): void;
   onListen(listen: RiffPart["listen"]): void;
   onDelete(): void;
+  /** Line names for its tab notes, high string first. */
+  sketchLabels: string[];
+  /** Its tab notes changed (JSON, or null when empty). */
+  onSketchChange(sketch: string | null): void;
 }
 
 /** One part of a riff: its name, its take (play, record, trim), which of take and tab is heard, and Delete. */
@@ -57,6 +62,8 @@ export default function PartRow({
   onTrim,
   onListen,
   onDelete,
+  sketchLabels,
+  onSketchChange,
 }: PartRowProps) {
   const { trimStart, trimEnd } = takeWindow(part);
 
@@ -118,6 +125,15 @@ export default function PartRow({
           <ListenSwitch label={`${part.name}: tab or recording`} listen={part.listen} onChange={onListen} />
         </div>
       )}
+
+      <TabSketch
+        key={part.id}
+        initial={part.sketch}
+        strings={part.kind === "bass" ? 4 : 6}
+        labels={sketchLabels}
+        name={part.name}
+        onChange={onSketchChange}
+      />
     </div>
   );
 }
