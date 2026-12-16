@@ -419,7 +419,7 @@ const ScoreCanvas = forwardRef<ScoreCanvasHandle, ScoreCanvasProps>(function Sco
     onClick: handleClick,
   });
 
-  // --- One-time alphaTab setup, following AlphaTexPlayer.tsx:68-165. ---
+  // --- One-time alphaTab setup. ---
   useEffect(() => {
     if (!containerRef.current || typeof window === "undefined") return;
     let destroyed = false;

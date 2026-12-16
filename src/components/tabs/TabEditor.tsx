@@ -353,7 +353,7 @@ export default function TabEditor({
     window.addEventListener("pointerup", onUp);
   };
 
-  // Carried over from AlphaTexPlayer, which this replaces in the track
+  // Carried over from the old AlphaTexPlayer this replaced in the track
   // dialog: without it, practising a tab silently stops counting toward
   // lastPlayedAt and everything built on it (What to Practice Next,
   // in-progress state, revisit-tracks).

@@ -21,7 +21,6 @@
 - `Fretboard.tsx` (379 lines) - Guitar fretboard viz with 10 scales, key selector, note highlighting, genre tags
 - `CircleOfFifths.tsx` (486 lines) - SVG circle with major/minor keys, diatonic chords, Roman numerals, 7 common progressions
 - `AlphaTexStatic.tsx` - Static AlphaTex renderer (no playback), uses alphaTab with PlayerMode.Disabled
-- `AlphaTexPlayer.tsx` - Full AlphaTex player with synthesizer, playback controls, BPM presets, loop, edit mode
 - `KnowledgeView.tsx` - Theory notes viewer, left sidebar with categories, right panel renders selected component
 - `ScaleExplorer/` - Fretboard enhancement hooks and components (degree colors, label modes, position selector, comparison)
 
@@ -61,7 +60,7 @@
 ## Dependencies Already Available
 - `fluent-ffmpeg` + ffmpeg binary (in Docker), `music-metadata`, `node-id3` + `node-taglib-sharp`
 - `react-pdf`, `wavesurfer.js`
-- `@coderline/alphatab` - installed and working, used by AlphaTexStatic + AlphaTexPlayer + AlphaTexViewer
+- `@coderline/alphatab` - installed and working, used by AlphaTexStatic + the tab editor (`src/components/tabs/`)
 
 ## Utility Libraries
 - `src/lib/clickGenerator.ts`, `src/lib/tapTempo.ts`
