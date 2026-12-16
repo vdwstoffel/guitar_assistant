@@ -139,6 +139,14 @@ validator's `play order:` line. For 2 bars + 1st/2nd endings it reads
   - A dot BELOW = staccato.
   - In rhythm-tab, a circled fret with a bare stem = half note. Circled with no
     stem = whole note.
+  - **Count beams at full zoom.** Transcription-style books (Simon Pratt,
+    Fundamental Changes) write exact rhythms, including 32nd notes. A short
+    stub beam on one side of a stem adds a level: 8th beam + stub = 16th,
+    16th beams + stub = 32nd. Rests count by hooks: 1 = 8th, 2 = 16th,
+    3 = 32nd. Zoom with `crop.py --scale 1.5`. If a beat doesn't add up, a
+    stub or hook was missed.
+  - Don't try to settle a rhythm from the recording when it has a backing
+    band: drums and bass put note onsets on every beat.
 - **Arcs**: an arc between DIFFERENT frets on one string = hammer-on/pull-off.
   Put `{h}` on every note of the run except the last. An arc between the SAME
   fret = tie (`-`). H / P letters confirm it.

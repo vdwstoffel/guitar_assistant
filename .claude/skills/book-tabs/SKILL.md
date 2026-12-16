@@ -80,6 +80,17 @@ Tab name = the book's label, short:
 Skip an exercise whose track already has a tab of that name; list it in the
 report.
 
+**Splitting a long example into chunks** (e.g. "split it every 4 bars"):
+- One tab per chunk, named `Bars 1-4`, `Bars 5-8`… The track name already
+  says which example it is.
+- Number the bars yourself, page by page. Systems don't all hold the same
+  number of bars (one may hold three).
+- A leftover bar or two joins the last chunk (`Bars 21-25`) instead of
+  becoming a tab of its own.
+- A note tied across a chunk boundary starts the next chunk as a picked note
+  (`14.4.8`, not `-.4.8`; a tie with nothing before it silently becomes an
+  open string). Mention it in the report.
+
 Render the previous page too when:
 - the first system on a page has no label (the exercise began earlier), or
 - the shapes show a non-standard tuning that this page doesn't explain.
