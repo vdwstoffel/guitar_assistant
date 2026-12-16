@@ -7,6 +7,7 @@ import NodeID3 from "node-id3";
 import { File as TagFile } from "node-taglib-sharp";
 import { deleteGpSongsForTracks } from "@/lib/gp/deleteGpSongs";
 import { prismaGpSongRemovalDeps } from "@/lib/gp/gpSongRemovalDeps";
+import { JAM_TRACKS_FOLDER, isAuthorFolder } from "@/lib/musicFolders";
 import ffmpeg from "fluent-ffmpeg";
 
 // ffmpeg is installed in the system PATH via Docker
@@ -77,9 +78,6 @@ interface ScannedVideo {
   trackNumber: number | null;
 }
 
-const JAM_TRACKS_FOLDER = "JamTracks";
-const RIFFS_FOLDER = "Riffs"; // the Songs section's takes: never Tracks, never moved
-
 // Helper function to get audio/video duration via ffprobe
 function getMediaDuration(filePath: string): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -135,7 +133,7 @@ async function findPdfInFolder(folderPath: string): Promise<string | null> {
   return null;
 }
 
-async function findAudioFiles(dir: string, skipJamTracks: boolean = true): Promise<string[]> {
+async function findAudioFiles(dir: string): Promise<string[]> {
   const audioFiles: string[] = [];
   const musicPath = path.resolve(MUSIC_DIR);
 
@@ -146,11 +144,8 @@ async function findAudioFiles(dir: string, skipJamTracks: boolean = true): Promi
       const fullPath = path.join(currentDir, entry.name);
 
       if (entry.isDirectory()) {
-        // Skip JamTracks folder during regular scanning
-        if (skipJamTracks && currentDir === musicPath && entry.name === JAM_TRACKS_FOLDER) {
-          continue;
-        }
-        if (currentDir === musicPath && entry.name === RIFFS_FOLDER) {
+        // Feature folders (JamTracks, BackingTracks, Riffs, ...) are not lessons
+        if (currentDir === musicPath && !isAuthorFolder(entry.name)) {
           continue;
         }
         await scanDir(fullPath);
@@ -332,7 +327,7 @@ async function discoverVideoOnlyBooks(): Promise<Map<string, Set<string>>> {
 
     for (const authorEntry of authorDirs) {
       if (!authorEntry.isDirectory()) continue;
-      if (authorEntry.name === JAM_TRACKS_FOLDER) continue;
+      if (!isAuthorFolder(authorEntry.name)) continue;
 
       const authorPath = path.join(musicPath, authorEntry.name);
       const bookDirs = await fs.readdir(authorPath, { withFileTypes: true });
@@ -379,7 +374,7 @@ async function discoverPdfOnlyBooks(): Promise<Map<string, Set<string>>> {
 
     for (const authorEntry of authorDirs) {
       if (!authorEntry.isDirectory()) continue;
-      if (authorEntry.name === JAM_TRACKS_FOLDER) continue;
+      if (!isAuthorFolder(authorEntry.name)) continue;
 
       const authorPath = path.join(musicPath, authorEntry.name);
       const bookDirs = await fs.readdir(authorPath, { withFileTypes: true });

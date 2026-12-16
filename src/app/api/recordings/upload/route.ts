@@ -4,9 +4,9 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import { audioExtension } from "@/lib/recordings/mime";
 import { parseTempo } from "@/lib/recordings/tempo";
+import { RECORDINGS_FOLDER } from "@/lib/musicFolders";
 
 const MUSIC_DIR = process.env.MUSIC_DIR || "./music";
-const RECORDINGS_FOLDER = "Recordings";
 
 function sanitizeName(name: string): string {
   return name.replace(/[<>:"/\\|?*]/g, "_").trim();

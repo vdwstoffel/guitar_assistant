@@ -2,9 +2,10 @@ import * as path from "path";
 import { isGpFile, GP_EXTENSIONS } from "./gpMetadata";
 import type { UploadResult } from "./uploadErrors";
 import type { GpMetadata } from "./gpMetadata";
+import { GP_FOLDER } from "@/lib/musicFolders";
 
 /** Where every imported Guitar Pro file lives, under the music directory. */
-export const GP_FOLDER = "GpSongs";
+export { GP_FOLDER };
 
 /** The row an import creates, as the caller's database layer takes it. */
 export interface GpSongRow {

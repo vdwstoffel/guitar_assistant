@@ -3,9 +3,9 @@ import { prisma } from "@/lib/prisma";
 import * as fs from "fs/promises";
 import * as path from "path";
 import * as mm from "music-metadata";
+import { JAM_TRACKS_FOLDER } from "@/lib/musicFolders";
 
 const MUSIC_DIR = process.env.MUSIC_DIR || "./music";
-const JAM_TRACKS_FOLDER = "JamTracks";
 const SUPPORTED_EXTENSIONS = [".mp3", ".flac", ".wav", ".ogg", ".m4a", ".aac"];
 
 function sanitizeName(name: string): string {

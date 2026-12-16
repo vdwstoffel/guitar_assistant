@@ -5,9 +5,9 @@ import { prisma } from "@/lib/prisma";
 import { watchUrl } from "./youtube";
 import { createConcurrencyQueue } from "./queue";
 import { retryAsync } from "./retry";
+import { VIDEOS_FOLDER } from "@/lib/musicFolders";
 
 const MUSIC_DIR = process.env.MUSIC_DIR || "./music";
-const VIDEOS_FOLDER = "Videos";
 const METADATA_TIMEOUT_MS = 60_000;
 const DOWNLOAD_TIMEOUT_MS = 600_000;
 // YouTube intermittently returns HTTP 403 mid-download; a fresh attempt

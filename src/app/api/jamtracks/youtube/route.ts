@@ -5,9 +5,9 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import * as mm from "music-metadata";
 import { execFile } from "child_process";
+import { JAM_TRACKS_FOLDER } from "@/lib/musicFolders";
 
 const MUSIC_DIR = process.env.MUSIC_DIR || "./music";
-const JAM_TRACKS_FOLDER = "JamTracks";
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 
 function sanitizeName(name: string): string {

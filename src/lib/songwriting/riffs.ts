@@ -7,6 +7,7 @@ import { bassTuningFor } from "./bassTunings";
 import { GUITAR_PRESETS, instrumentDirective } from "../tabscore/commands/instrument";
 import { parseProgression } from "./sessionPrefs";
 import type { ProgressionChord } from "./theory";
+import { RIFFS_FOLDER } from "../musicFolders";
 
 export interface RiffInput {
   name: string | null;
@@ -103,7 +104,7 @@ export function defaultRiffName(existingNames: readonly string[]): string {
 }
 
 export function riffAudioDir(riffId: string): string {
-  return `Riffs/${riffId}`;
+  return `${RIFFS_FOLDER}/${riffId}`;
 }
 
 export type PartKind = "guitar" | "bass";

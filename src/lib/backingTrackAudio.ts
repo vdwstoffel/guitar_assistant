@@ -3,9 +3,10 @@ import * as path from "path";
 import * as mm from "music-metadata";
 import { spawn } from "child_process";
 import { extractVideoId } from "@/lib/youtube";
+import { BACKING_TRACKS_FOLDER } from "@/lib/musicFolders";
 
 export const MUSIC_DIR = process.env.MUSIC_DIR || "./music";
-export const BACKING_TRACKS_FOLDER = "BackingTracks";
+export { BACKING_TRACKS_FOLDER };
 const DOWNLOAD_TIMEOUT_MS = 180_000;
 
 export function sanitizeName(name: string): string {
