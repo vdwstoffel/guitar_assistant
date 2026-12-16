@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createDailyRandom, shuffleInPlace } from "@/lib/dailyRandom";
+import { practiceTabRefs, type PracticeTabRef } from "@/lib/practiceTabs";
 
 /** How many finished tracks get folded back into the practice list. */
 const REVISIT_COUNT = 2;
@@ -18,7 +19,13 @@ interface PracticeItem {
   bookId: string | null;
   lastPracticed: string | null;
   isRevisit: boolean;
+  /** The song's tabs, for Home's Tabs view. Empty for anything without any. */
+  tabs: PracticeTabRef[];
 }
+
+// Enough to order and label a tab; the tab itself loads when it is opened.
+const SCORED_TAB_FIELDS = { id: true, name: true, playbackSpeed: true, sortOrder: true } as const;
+const GP_TAB_FIELDS = { id: true, title: true, playbackSpeed: true, createdAt: true } as const;
 
 /**
  * The stalest completed track plus one random pick from the rest of the ten
@@ -54,11 +61,13 @@ export async function GET() {
             lastPlayedAt: true,
             book: { select: { name: true, authorId: true } },
             sourceVideo: { select: { lastPlayedAt: true } },
+            tabs: { select: SCORED_TAB_FIELDS },
+            gpTabs: { select: GP_TAB_FIELDS },
           },
         }),
         prisma.jamTrack.findMany({
           where: { inProgress: true, completed: false },
-          select: { id: true, title: true, lastPlayedAt: true },
+          select: { id: true, title: true, lastPlayedAt: true, gpSongs: { select: GP_TAB_FIELDS } },
         }),
         prisma.bookVideo.findMany({
           where: {
@@ -112,6 +121,7 @@ export async function GET() {
           title: t.title, bookName: t.book.name, authorId: t.book.authorId, bookId: t.bookId,
           lastPracticed: lastPlayed?.toISOString() ?? null,
           isRevisit: false,
+          tabs: practiceTabRefs(t.tabs, t.gpTabs),
         };
       }),
       ...jamTracks.map((jt) => ({
@@ -119,18 +129,21 @@ export async function GET() {
         title: jt.title, bookName: null, authorId: null, bookId: null,
         lastPracticed: jt.lastPlayedAt?.toISOString() ?? null,
         isRevisit: false,
+        tabs: practiceTabRefs([], jt.gpSongs),
       })),
       ...bookVideos.map((bv) => ({
         trackId: null, jamTrackId: null, bookVideoId: bv.id, videoId: null,
         title: bv.title ?? bv.filename, bookName: bv.book.name, authorId: bv.book.authorId, bookId: bv.bookId,
         lastPracticed: bv.lastPlayedAt?.toISOString() ?? null,
         isRevisit: false,
+        tabs: [],
       })),
       ...videos.map((v) => ({
         trackId: null, jamTrackId: null, bookVideoId: null, videoId: v.id,
         title: v.title, bookName: null, authorId: null, bookId: null,
         lastPracticed: v.lastPlayedAt?.toISOString() ?? null,
         isRevisit: false,
+        tabs: [],
       })),
     ];
 
@@ -142,12 +155,14 @@ export async function GET() {
         title: t.title, bookName: t.book.name, authorId: t.book.authorId, bookId: t.bookId,
         lastPracticed: t.lastPlayedAt?.toISOString() ?? null,
         isRevisit: true,
+        tabs: [],
       })),
       ...completedJamTracks.map((jt) => ({
         trackId: null, jamTrackId: jt.id, bookVideoId: null, videoId: null,
         title: jt.title, bookName: null, authorId: null, bookId: null,
         lastPracticed: jt.lastPlayedAt?.toISOString() ?? null,
         isRevisit: true,
+        tabs: [],
       })),
     ]
       .filter((it) => !it.lastPracticed || new Date(it.lastPracticed) < startOfToday)

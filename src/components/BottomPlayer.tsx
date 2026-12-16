@@ -14,6 +14,8 @@ import KeyboardShortcutsHelp from "./KeyboardShortcutsHelp";
 import MarkerNameDialog from "./MarkerNameDialog";
 import { usePracticeSessionTracker } from "@/hooks/usePracticeSessionTracker";
 import PlaybackSpeedControl from "./PlaybackSpeedControl";
+import TabsHoverMenu from "./TabsHoverMenu";
+import type { TrackTabRow } from "@/lib/gp/trackTabRows";
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
 import { announceSpeedUnlinked } from "@/lib/speedLink";
 import { clampTrackVolume, resolveTrackVolume } from "@/lib/trackVolume";
@@ -46,6 +48,9 @@ export interface MarkerBarState {
   volume: number;
 }
 
+// One shared empty list, so the default prop keeps a stable identity.
+const NO_TAB_ROWS: TrackTabRow[] = [];
+
 interface BottomPlayerProps {
   track: Track | JamTrack | null;
   onMarkerAdd: (trackId: string, name: string, timestamp: number) => void;
@@ -59,7 +64,10 @@ interface BottomPlayerProps {
   onSeekReady?: (seekFn: (time: number) => void) => void;
   compact?: boolean;
   onTrackTabs?: () => void;
-  trackTabsCount?: number;
+  /** The track's tabs, for the ♫ button's badge and hover menu. */
+  trackTabRows?: TrackTabRow[];
+  /** A tab was picked from the ♫ hover menu: open it directly. */
+  onTrackTabOpen?: (rowId: string) => void;
   onLoopSave: (trackId: string, name: string, startTime: number, endTime: number) => void;
   onLoopDelete: (loopId: string) => void;
   onVolumeChange?: (trackId: string, volume: number) => void;
@@ -85,7 +93,8 @@ function BottomPlayer({
   onSeekReady,
   compact = false,
   onTrackTabs,
-  trackTabsCount = 0,
+  trackTabRows = NO_TAB_ROWS,
+  onTrackTabOpen,
   onLoopSave,
   onLoopDelete,
   onVolumeChange,
@@ -1609,23 +1618,14 @@ function BottomPlayer({
                   )}
                 </button>
 
-                {/* Guitar Tabs */}
+                {/* Guitar Tabs: hover lists them, click opens the dialog */}
                 {onTrackTabs && (
-                  <button
-                    onClick={onTrackTabs}
-                    className="relative w-7 h-7 flex items-center justify-center rounded text-gray-400 hover:text-white hover:bg-gray-700 transition-colors"
-                    title={`Guitar tabs (${trackTabsCount ?? 0})`}
-                    aria-label={`Open guitar tabs, ${trackTabsCount ?? 0} available`}
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
-                    </svg>
-                    {(trackTabsCount ?? 0) > 0 && (
-                      <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 flex items-center justify-center rounded-full bg-blue-500 text-[9px] font-bold text-white">
-                        {trackTabsCount}
-                      </span>
-                    )}
-                  </button>
+                  <TabsHoverMenu
+                    rows={trackTabRows}
+                    trackId={track.id}
+                    onOpenList={onTrackTabs}
+                    onOpenTab={onTrackTabOpen ?? (() => onTrackTabs())}
+                  />
                 )}
               </div>
           </div>

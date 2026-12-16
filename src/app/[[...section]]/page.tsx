@@ -8,6 +8,8 @@ import JamTrackList from "@/components/JamTrackList";
 import GpSongPlayer from "@/components/gp/GpSongPlayer";
 import { describeUploadFailures } from "@/lib/gp/uploadErrors";
 import { isStandaloneGpSong } from "@/lib/gp/parentLink";
+import { trackTabRows } from "@/lib/gp/trackTabRows";
+import type { PracticeTabRow } from "@/lib/practiceTabs";
 import AddRecordingButton from "@/components/gp/AddRecordingButton";
 import AddTabFromSongsterr from "@/components/gp/AddTabFromSongsterr";
 import BottomPlayer, { MarkerBarState } from "@/components/BottomPlayer";
@@ -235,6 +237,35 @@ export default function Home() {
     [authors]
   );
   const [tabsTrack, setTabsTrack] = useState<Track | null>(null);
+  // Set when a tab was picked from the player's ♫ menu or on Home: the dialog
+  // opens straight into that tab and closes with it.
+  const [tabsInitialId, setTabsInitialId] = useState<string | null>(null);
+  // Both kinds, because the ♫ badge is the only thing on screen saying an
+  // exercise has tabs at all, and an import alone used to leave it at 0.
+  const currentTabRows = useMemo(
+    () => currentTrack
+      ? trackTabRows(currentTrack.tabs ?? [], gpSongs.filter((g) => g.trackId === currentTrack.id))
+      : [],
+    [currentTrack, gpSongs],
+  );
+  // A tab picked on Home opens right there, docked right so the list stays
+  // in view, instead of taking the user to its book. Closing it bumps the
+  // token so Home refetches and the speeds re-sort.
+  const [tabsOnHome, setTabsOnHome] = useState(false);
+  const [homeRefreshToken, setHomeRefreshToken] = useState(0);
+  const homeTabRequestRef = useRef(0);
+  // Whether a Home-opened panel is open right now. Closing it flushes the
+  // editor's pending save as it unmounts, and that save can land after the
+  // close's own refetch: when a save from Home lands with the panel already
+  // closed, refetch again so the list shows the speed just set.
+  const homePanelOpenRef = useRef(false);
+  const refreshHomeAfterSave = useCallback((save: Promise<unknown>) => {
+    save
+      .then(() => {
+        if (!homePanelOpenRef.current) setHomeRefreshToken((n) => n + 1);
+      })
+      .catch(() => {});
+  }, []);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<BookVideo | null>(null);
   const [showVideo, setShowVideo] = useState(false);
@@ -934,6 +965,32 @@ export default function Home() {
     }
   };
 
+  const handleGoToTabFromHome = async (row: PracticeTabRow) => {
+    // A jam track's score already sits beside its recording.
+    if (row.jamTrackId) {
+      handleGoToTrackFromMetrics(null, row.jamTrackId, null, null);
+      return;
+    }
+    if (!row.trackId || !row.bookId) return;
+    // Straight from the API, not fetchBookDetail: that would also change
+    // the Lessons selection. The latest click wins if two overlap.
+    const request = ++homeTabRequestRef.current;
+    try {
+      const res = await fetch(`/api/books/${row.bookId}/detail`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const book: Book = await res.json();
+      const track = book.tracks?.find((t) => t.id === row.trackId)
+        ?? book.chapters?.flatMap((ch) => ch.tracks).find((t) => t.id === row.trackId);
+      if (!track || request !== homeTabRequestRef.current) return;
+      homePanelOpenRef.current = true;
+      setTabsOnHome(true);
+      setTabsInitialId(row.id);
+      setTabsTrack(track);
+    } catch (error) {
+      console.error("Failed to open the tab:", error);
+    }
+  };
+
   const handleJamTrackSelect = async (jamTrack: JamTrack) => {
     setCurrentJamTrackId(jamTrack.id);
     setCurrentTrack(null);
@@ -1454,33 +1511,31 @@ export default function Home() {
     return tab;
   };
 
-  const handleTabUpdate = async (tabId: string, updates: { name?: string; alphatex?: string | null; tempo?: number; playbackSpeed?: number | null }) => {
-    await fetch(`/api/tracks/${currentTrack?.id}/tabs/${tabId}`, {
+  // By the tab's own track, not the current one: a tab can be open while
+  // another track is playing, or on Home with no track selected at all.
+  const handleTabUpdate = async (trackId: string, tabId: string, updates: { name?: string; alphatex?: string | null; tempo?: number; playbackSpeed?: number | null }) => {
+    await fetch(`/api/tracks/${trackId}/tabs/${tabId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
     });
     const applyUpdate = (tabs: TrackTab[]) =>
       tabs.map(t => (t.id === tabId ? { ...t, ...updates } : t));
-    if (currentTrack) {
-      updateTrackInBookDetail(currentTrack.id, t => ({ ...t, tabs: applyUpdate(t.tabs ?? []) }));
-      setCurrentTrack(prev =>
-        prev ? { ...prev, tabs: applyUpdate(prev.tabs ?? []) } : prev
-      );
-    }
+    updateTrackInBookDetail(trackId, t => ({ ...t, tabs: applyUpdate(t.tabs ?? []) }));
+    setCurrentTrack(prev =>
+      prev?.id === trackId ? { ...prev, tabs: applyUpdate(prev.tabs ?? []) } : prev
+    );
   };
 
-  const handleTabDelete = async (tabId: string) => {
-    await fetch(`/api/tracks/${currentTrack?.id}/tabs/${tabId}`, {
+  const handleTabDelete = async (trackId: string, tabId: string) => {
+    await fetch(`/api/tracks/${trackId}/tabs/${tabId}`, {
       method: "DELETE",
     });
     const removeTab = (tabs: TrackTab[]) => tabs.filter(t => t.id !== tabId);
-    if (currentTrack) {
-      updateTrackInBookDetail(currentTrack.id, t => ({ ...t, tabs: removeTab(t.tabs ?? []) }));
-      setCurrentTrack(prev =>
-        prev ? { ...prev, tabs: removeTab(prev.tabs ?? []) } : prev
-      );
-    }
+    updateTrackInBookDetail(trackId, t => ({ ...t, tabs: removeTab(t.tabs ?? []) }));
+    setCurrentTrack(prev =>
+      prev?.id === trackId ? { ...prev, tabs: removeTab(prev.tabs ?? []) } : prev
+    );
   };
 
   const handleMetadataUpdate = async (
@@ -2337,7 +2392,7 @@ export default function Home() {
 
       {/* Section Content */}
       {activeSection === 'home' ? (
-        <HomeView onGoToTrack={handleGoToTrackFromMetrics} authors={authors} />
+        <HomeView onGoToTrack={handleGoToTrackFromMetrics} onGoToTab={handleGoToTabFromHome} refreshToken={homeRefreshToken} authors={authors} />
       ) : activeSection === 'lessons' ? (
         <>
           <div className="flex flex-col xl:flex-row flex-1 min-h-0">
@@ -2424,14 +2479,9 @@ export default function Home() {
                   onMarkerBarStateChange={setMarkerBarState}
                   onTimeUpdate={stableOnTimeUpdate}
                   onSeekReady={stableOnSeekReady}
-                  onTrackTabs={currentTrack ? () => setTabsTrack(currentTrack) : undefined}
-                  // Both kinds, because this badge is the only thing on
-                  // screen saying an exercise has tabs at all — an import
-                  // alone used to leave it reading "0".
-                  trackTabsCount={
-                    (currentTrack?.tabs?.length ?? 0) +
-                    (currentTrack ? gpSongs.filter((g) => g.trackId === currentTrack.id).length : 0)
-                  }
+                  onTrackTabs={currentTrack ? () => { setTabsOnHome(false); setTabsInitialId(null); setTabsTrack(currentTrack); } : undefined}
+                  onTrackTabOpen={currentTrack ? (id) => { setTabsOnHome(false); setTabsInitialId(id); setTabsTrack(currentTrack); } : undefined}
+                  trackTabRows={currentTabRows}
                   currentPdfPage={pdfPage}
                   onPageFlipAdd={(t, p) => setPageFlipDialog({ open: true, timestamp: t, defaultPage: p })}
                   pageFlips={currentTrack?.pageFlips ?? []}
@@ -2868,17 +2918,38 @@ export default function Home() {
 
       {tabsTrack && (
         <TrackTabsModal
+          // Its tab list is local state seeded from track.tabs at mount, so a
+          // pick from another track's ♫ menu must mount a fresh dialog.
+          key={tabsTrack.id}
           track={tabsTrack}
           gpSongs={gpSongs.filter((g) => g.trackId === tabsTrack.id)}
-          onClose={() => setTabsTrack(null)}
+          onClose={() => {
+            setTabsTrack(null);
+            setTabsInitialId(null);
+            if (tabsOnHome) {
+              homePanelOpenRef.current = false;
+              setTabsOnHome(false);
+              setHomeRefreshToken((n) => n + 1);
+            }
+          }}
           onTabCreate={handleTabCreate}
-          onTabUpdate={handleTabUpdate}
-          onTabDelete={handleTabDelete}
+          onTabUpdate={(tabId, updates) => {
+            const save = handleTabUpdate(tabsTrack.id, tabId, updates);
+            if (tabsOnHome) refreshHomeAfterSave(save);
+            return save;
+          }}
+          onTabDelete={(tabId) => handleTabDelete(tabsTrack.id, tabId)}
           onGpImport={(files) => handleGpImportOntoTrack(tabsTrack.id, files)}
           onGpDelete={handleGpSongDelete}
-          onGpPatch={handleGpSongPatch}
+          onGpPatch={(id, patch) => {
+            const save = handleGpSongPatch(id, patch);
+            if (tabsOnHome) refreshHomeAfterSave(save);
+          }}
           onSpeedLinkChange={(linked) => handleSpeedLinkToggle(tabsTrack.id, linked)}
           onLinkedSpeed={(speed) => handleLinkedSpeed(tabsTrack.id, speed)}
+          initialPracticeId={tabsInitialId}
+          dockStorageKey={tabsOnHome ? "tabEditorDockHome" : undefined}
+          defaultDock={tabsOnHome ? "right" : undefined}
         />
       )}
 

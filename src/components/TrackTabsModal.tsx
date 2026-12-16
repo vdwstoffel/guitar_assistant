@@ -7,7 +7,7 @@ import TabEditor from "./tabs/TabEditor";
 import GpSongPlayer from "./gp/GpSongPlayer";
 import { usePracticeSessionTracker } from "@/hooks/usePracticeSessionTracker";
 import { emptyTabTex } from "@/lib/tabscore/emptyTab";
-import { DEFAULT_PLAYBACK_SPEED } from "@/lib/playbackSpeed";
+import TabSpeedPill from "./TabSpeedPill";
 import { linkedTrackSpeed } from "@/lib/speedLink";
 
 // A minimal but valid AlphaTex document for a freshly-created tab: a tempo
@@ -37,6 +37,20 @@ interface TrackTabsModalProps {
   onSpeedLinkChange: (linked: boolean) => void;
   /** A linked track's slowest tab changed: play the recording at `speed`. */
   onLinkedSpeed: (speed: number) => void;
+  /**
+   * Open straight into this row's practice dock, skipping the list (the
+   * player's ♫ menu, or a tab picked on Home). Closing that dock then closes
+   * the whole dialog: the user came for that one tab, not for the list.
+   */
+  initialPracticeId?: string | null;
+  /**
+   * Where the dock's side and width are remembered, and the side it opens on
+   * the first time. Home opens tabs with no PDF to keep clear: it docks right
+   * so its tab list stays visible, and remembers both apart from Lessons — a
+   * wide lessons dock would otherwise cover that list.
+   */
+  dockStorageKey?: string;
+  defaultDock?: Dock;
 }
 
 // Where the editor sits relative to the page behind it. Tabs are written
@@ -57,24 +71,24 @@ function clampWidth(px: number): number {
   return Math.min(max, Math.max(MIN_WIDTH, Math.round(px)));
 }
 
-function loadDock(): Dock {
+function loadDock(key: string, fallback: Dock): Dock {
   try {
-    const stored = localStorage.getItem(DOCK_KEY);
+    const stored = localStorage.getItem(key);
     if (stored === "left" || stored === "right" || stored === "full") return stored;
   } catch {
     // Private windows and blocked site data both throw here; the default is
     // perfectly usable, so there is nothing to report.
   }
-  return "left";
+  return fallback;
 }
 
 // A fraction of the page rather than a fixed split: the lessons page itself
 // gives the PDF either half or two thirds depending on its fit mode, so no
 // one constant leaves the music visible in both. The edge is draggable for
 // the same reason.
-function loadWidth(): number {
+function loadWidth(key: string): number {
   try {
-    const stored = Number(localStorage.getItem(WIDTH_KEY));
+    const stored = Number(localStorage.getItem(key));
     if (Number.isFinite(stored) && stored > 0) return clampWidth(stored);
   } catch {
     /* fall through to the default */
@@ -94,6 +108,9 @@ export default function TrackTabsModal({
   onGpPatch,
   onSpeedLinkChange,
   onLinkedSpeed,
+  initialPracticeId = null,
+  dockStorageKey = DOCK_KEY,
+  defaultDock = "left",
 }: TrackTabsModalProps) {
   const [tabs, setTabs] = useState<TrackTab[]>(track.tabs ?? []);
   // Imports are not copied into local state the way scored tabs are: they
@@ -120,19 +137,27 @@ export default function TrackTabsModal({
   // player writes back through onGpPatch, so holding the object would pin
   // the dock to the state it opened in — the part and speed it reverted to
   // on every re-dock before this.
-  const [practiceId, setPracticeId] = useState<string | null>(null);
+  const [practiceId, setPracticeId] = useState<string | null>(initialPracticeId);
+  // A second pick from the ♫ menu while this dialog is already open. The
+  // editor is keyed on the row, so the open one unmounts (flushing its save)
+  // and the picked one mounts.
+  useEffect(() => {
+    if (initialPracticeId) setPracticeId(initialPracticeId);
+  }, [initialPracticeId]);
+  const closePractice = () => (initialPracticeId ? onClose() : setPracticeId(null));
   const practiceRow = useMemo<TrackTabRow | null>(
     () => rows.find((r) => r.id === practiceId) ?? null,
     [rows, practiceId],
   );
   // Read on mount rather than in the initialiser: this component renders on
   // the server too, where localStorage does not exist.
-  const [dock, setDock] = useState<Dock>("left");
+  const widthStorageKey = dockStorageKey === DOCK_KEY ? WIDTH_KEY : `${dockStorageKey}Width`;
+  const [dock, setDock] = useState<Dock>(defaultDock);
   const [dockWidth, setDockWidth] = useState(640);
   useEffect(() => {
-    setDock(loadDock());
-    setDockWidth(loadWidth());
-  }, []);
+    setDock(loadDock(dockStorageKey, defaultDock));
+    setDockWidth(loadWidth(widthStorageKey));
+  }, [dockStorageKey, defaultDock, widthStorageKey]);
 
   // alphaTab lays a score out on window resize, not on container resize, so
   // a docked panel that changes width leaves the staff at its old layout and
@@ -146,7 +171,7 @@ export default function TrackTabsModal({
   const chooseDock = (next: Dock) => {
     setDock(next);
     try {
-      localStorage.setItem(DOCK_KEY, next);
+      localStorage.setItem(dockStorageKey, next);
     } catch {
       /* the choice just will not survive a reload */
     }
@@ -169,7 +194,7 @@ export default function TrackTabsModal({
       handle.removeEventListener("pointercancel", onUp);
       setDockWidth((w) => {
         try {
-          localStorage.setItem(WIDTH_KEY, String(w));
+          localStorage.setItem(widthStorageKey, String(w));
         } catch {
           /* the width just will not survive a reload */
         }
@@ -299,23 +324,7 @@ export default function TrackTabsModal({
                   </div>
                   <div className="text-gray-400 text-xs">{row.subtitle}</div>
                 </div>
-                {/* The speed the player last saved, so a slowed-down tab is
-                    visible before opening it. Amber like the track list's
-                    pill when it differs from normal; 100% stays quiet. */}
-                <span
-                  title={
-                    row.speed === DEFAULT_PLAYBACK_SPEED
-                      ? "Practice speed: normal"
-                      : `Practice speed: ${row.speed}% of the written tempo`
-                  }
-                  className={`shrink-0 min-w-11 px-1.5 py-0.5 rounded-full border text-center text-[11px] font-medium tabular-nums ${
-                    row.speed === DEFAULT_PLAYBACK_SPEED
-                      ? "border-gray-600 text-gray-400"
-                      : "border-amber-500/50 bg-amber-900/30 text-amber-400"
-                  }`}
-                >
-                  {row.speed}%
-                </span>
+                <TabSpeedPill speed={row.speed} />
                 <button
                   onClick={() => setPracticeId(row.id)}
                   className="px-3 py-1 text-xs rounded bg-green-700 hover:bg-green-600 text-white shrink-0"
@@ -502,7 +511,7 @@ export default function TrackTabsModal({
                   </button>
                 ))}
                 <button
-                  onClick={() => setPracticeId(null)}
+                  onClick={closePractice}
                   className="ml-1 px-3 py-1 text-xs rounded bg-gray-700 hover:bg-gray-600 text-gray-300"
                 >
                   Close

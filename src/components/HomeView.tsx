@@ -3,6 +3,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { AuthorSummary } from "@/types";
 import { getBookCoverUrl } from "@/lib/covers";
+import { practiceTabRows, type PracticeTabRef, type PracticeTabRow } from "@/lib/practiceTabs";
+import TabSpeedPill from "./TabSpeedPill";
 
 interface FavoriteTrack {
   trackId: string;
@@ -29,6 +31,7 @@ interface InProgressItem {
   bookId: string | null;
   lastPracticed: string | null;
   isRevisit: boolean;
+  tabs?: PracticeTabRef[];
 }
 
 interface RevisitItem {
@@ -64,17 +67,48 @@ function isToday(iso: string): boolean {
 
 interface Props {
   onGoToTrack: (trackId: string | null, jamTrackId: string | null, authorId: string | null, bookId: string | null, bookVideoId?: string | null, videoId?: string | null) => void;
+  /** A row of the Tabs view: open that tab. */
+  onGoToTab: (row: PracticeTabRow) => void;
+  /** Bumped when a tab opened from here closes: refetch, speeds may have moved. */
+  refreshToken?: number;
   authors: AuthorSummary[];
 }
 
-export default function HomeView({ onGoToTrack, authors }: Props) {
+type PracticeView = "songs" | "tabs";
+const VIEW_KEY = "practiceNextView";
+
+function loadView(): PracticeView {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "tabs" ? "tabs" : "songs";
+  } catch {
+    return "songs"; // blocked storage: the default is fine
+  }
+}
+
+export default function HomeView({ onGoToTrack, onGoToTab, refreshToken = 0, authors }: Props) {
   const [tracks, setTracks] = useState<FavoriteTrack[]>([]);
   const [jamTracks, setJamTracks] = useState<FavoriteJamTrack[]>([]);
   const [inProgressItems, setInProgressItems] = useState<InProgressItem[]>([]);
   const [revisitItems, setRevisitItems] = useState<RevisitItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Read on mount, not in the initialiser: this renders on the server too.
+  const [view, setView] = useState<PracticeView>("songs");
+  useEffect(() => {
+    setView(loadView());
+  }, []);
+  const chooseView = (next: PracticeView) => {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      /* the choice just won't survive a reload */
+    }
+  };
+  const tabRows = useMemo(() => practiceTabRows(inProgressItems), [inProgressItems]);
 
   useEffect(() => {
+    // Refetches can overlap (close, reopen, close): only the latest may land.
+    let cancelled = false;
     const fetchData = async () => {
       try {
         const [favRes, ipRes, revisitRes] = await Promise.all([
@@ -82,17 +116,19 @@ export default function HomeView({ onGoToTrack, authors }: Props) {
           fetch("/api/in-progress"),
           fetch("/api/revisit-tracks"),
         ]);
-        if (favRes.ok) {
-          const data = await favRes.json();
-          setTracks(data.tracks);
-          setJamTracks(data.jamTracks);
+        const [fav, inProgress, revisit] = await Promise.all([
+          favRes.ok ? favRes.json() : null,
+          ipRes.ok ? ipRes.json() : null,
+          revisitRes.ok ? revisitRes.json() : null,
+        ]);
+        // Checked after every await, so a superseded response never lands.
+        if (cancelled) return;
+        if (fav) {
+          setTracks(fav.tracks);
+          setJamTracks(fav.jamTracks);
         }
-        if (ipRes.ok) {
-          setInProgressItems(await ipRes.json());
-        }
-        if (revisitRes.ok) {
-          setRevisitItems(await revisitRes.json());
-        }
+        if (inProgress) setInProgressItems(inProgress);
+        if (revisit) setRevisitItems(revisit);
       } catch {
         // Silently handle errors
       } finally {
@@ -100,7 +136,10 @@ export default function HomeView({ onGoToTrack, authors }: Props) {
       }
     };
     fetchData();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshToken]);
 
   const inProgressBooks = useMemo(() => {
     const books: { id: string; name: string; authorId: string; authorName: string; completedCount: number; totalCount: number; coverTrackPath: string | null; customCoverPath: string | null }[] = [];
@@ -143,12 +182,64 @@ export default function HomeView({ onGoToTrack, authors }: Props) {
           {/* What to Practice Next */}
           {inProgressItems.length > 0 && (
             <div className="flex-1 min-h-0 flex flex-col bg-gray-800 rounded-lg border border-gray-700 p-4">
-              <h2 className="text-white font-medium mb-3 flex items-center gap-2 shrink-0">
-                <svg className="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-                What to Practice Next
-              </h2>
+              <div className="mb-3 flex items-center justify-between gap-3 shrink-0">
+                <h2 className="text-white font-medium flex items-center gap-2">
+                  <svg className="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                  </svg>
+                  What to Practice Next
+                </h2>
+                <div role="tablist" aria-label="Practice list" className="flex rounded-md bg-gray-900/60 p-0.5 text-xs">
+                  {(["songs", "tabs"] as const).map((v) => (
+                    <button
+                      key={v}
+                      role="tab"
+                      aria-selected={view === v}
+                      onClick={() => chooseView(v)}
+                      className={`px-3 py-1 rounded transition-colors ${
+                        view === v ? "bg-gray-700 text-white" : "text-gray-400 hover:text-white"
+                      }`}
+                    >
+                      {v === "songs" ? "Songs" : "Tabs"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {view === "tabs" ? (
+                <div className="space-y-1 overflow-y-auto min-h-0 flex-1">
+                  {tabRows.length === 0 && (
+                    <div className="text-gray-500 text-sm text-center py-6">
+                      No tabs on your in-progress songs yet.
+                    </div>
+                  )}
+                  {/* Slowest first: the tab furthest from full tempo leads. */}
+                  {tabRows.map((row) => (
+                    <button
+                      key={row.id}
+                      onClick={() => onGoToTab(row)}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-gray-700/50 transition-colors text-left group"
+                    >
+                      {row.kind === "gp" ? (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-900 text-purple-200 border border-purple-700 shrink-0">GP</span>
+                      ) : (
+                        <svg className="w-4 h-4 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                        </svg>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <span className="text-sm truncate block text-white">{row.name}</span>
+                        <span className="text-gray-500 text-xs truncate block">
+                          {row.bookName ? `${row.songTitle} · ${row.bookName}` : row.songTitle}
+                        </span>
+                      </div>
+                      <TabSpeedPill speed={row.speed} />
+                      <svg className="w-4 h-4 text-gray-500 group-hover:text-white transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                      </svg>
+                    </button>
+                  ))}
+                </div>
+              ) : (
               <div className="space-y-1 overflow-y-auto min-h-0 flex-1">
                 {inProgressItems.map((rt) => {
                   const doneToday = rt.lastPracticed ? isToday(rt.lastPracticed) : false;
@@ -196,6 +287,7 @@ export default function HomeView({ onGoToTrack, authors }: Props) {
                   );
                 })}
               </div>
+              )}
             </div>
           )}
 
