@@ -1,0 +1,164 @@
+# AlphaTex for book transcriptions (alphaTab 1.8.1)
+
+Everything below was verified with `scripts/validate_alphatex.mjs` against the
+app's own alphaTab. An unknown effect name is a hard parse error, so the
+validator catches typos. Effects in the wrong place, and wrong frets, are
+not caught: use `--dump` and the render for those.
+
+## Skeleton (house style)
+
+```
+\instrument 30
+\tempo 96
+\tuning (e4 b3 g3 d3 a2 d2)
+.
+\section ("A" "Intro") (0.6{pm} 0.5{pm} 0.4{pm}).8{sd ch "D5"} (0.6{pm} 0.5{pm} 0.4{pm}).8{sd} ... |
+(2.6 4.5).4{d sd ch "F#5"} ...
+```
+
+- `\instrument 30` (distortion guitar) when the book prints "dist." over the
+  music. Otherwise leave it out.
+- `\tempo N`, then a line with `.`.
+- `\tuning (…)` only for a non-standard tuning. Write it high string first,
+  **in parentheses**. Drop D is `(e4 b3 g3 d3 a2 d2)`; E♭ standard is
+  `(eb4 bb3 gb3 db3 ab2 eb2)`. Named tunings like `dropD` are rejected.
+- Write a duration on every beat (`.8`, `.16`). A bare beat inherits the
+  previous duration, which silently goes wrong after an edit.
+- One bar per line, ending in `|`.
+
+**Transcribe everything the book prints that alphaTab can show:** pick
+strokes, chord names, P.M., accents, vibrato, slides, bends, sections,
+repeats and endings. A right-hand letter with no token (hybrid-picking "P",
+"m", "a") goes in as text: `{txt "P"}`.
+
+## Notes, chords, rests
+
+| Write | Means |
+|---|---|
+| `5.3.8` | fret 5, string 3, eighth note. Strings: 1 = high e … 6 = low E |
+| `(2.6 4.5 4.4).4` | chord (power chords are written this way) |
+| `r.8` | rest |
+| `-.6.4` | tie: the fret comes from the previous note on string 6. A tie with no earlier note on that string silently becomes an open string |
+| `(-.6 -.5 -.4).8` | tied chord |
+| `0.5{x}.16`, `(0.5{x} 0.4{x} 0.3{x}).16` | dead/muted strum ("x" in the tab) |
+
+## Durations
+
+| Write | Means |
+|---|---|
+| `.1 .2 .4 .8 .16 .32` | whole … 32nd |
+| `.4{d}` | dotted. Goes on every dotted beat, never inherited |
+| `.8{tu 3}` | triplet. `{tu 3}` goes on EVERY beat of the group (sextuplet `{tu 6}`) |
+| `5.3.16{gr}` | grace note before the beat (keep it short: `.16`/`.32`) |
+
+## Hammer-ons, pull-offs, slides: on the note the arc STARTS from
+
+```
+7.6{h}.16 8.6{h}.16 9.6{h}.16 10.6.16     7→8→9→10: three arcs, last note bare
+10.2{h}.16 9.2{h}.16 8.2{h}.16 7.2.16     pull-offs, same rule
+5.3{sl}.8 7.3.8                           legato slide 5→7
+```
+
+alphaTab links a `{h}`/`{sl}` note to the NEXT note on that string, up to
+3 bars ahead. A `{h}` on the last note of a legato group therefore joins it
+to the next picked note on that string, which turns that note into a
+pull-off. Check every arc in `--dump`: `{h}` = arc starts, `{<h}` = arc ends.
+
+## Note effects (inside the note's braces: `5.3{h pm}.8`)
+
+| Effect | Write |
+|---|---|
+| hammer-on AND pull-off (same token) | `{h}` on the arc's start note |
+| slide (legato / shift) | `{sl}` / `{ss}` on the start note |
+| slide in from below / above | `{sib}` / `{sia}` |
+| slide out down / up | `{sod}` / `{sou}` |
+| palm mute | `{pm}` on every muted note (P.M. - - - covers several) |
+| staccato (dot BELOW the number) | `{st}` |
+| let ring | `{lr}` |
+| vibrato / wide vibrato | `{v}` / `{vw}` |
+| bend, in quarter tones | `{b (0 2)}` ½, `{b (0 4)}` full, `{b (0 4 0)}` bend-release |
+| natural / artificial / pinch harmonic | `{nh}` / `{ah 12}` / `{ph}` |
+| tap (right hand) / left-hand tap | `{tt}` / `{lht}` |
+| accent / heavy accent | `{ac}` / `{hac}` |
+| trill to fret 7 | `{tr (7 16)}` |
+| fingering (left / right hand) | `{lf 1}` / `{rf 1}` |
+
+**Never write `{t}` for tap.** `{t}` and `{-}` make a TIE.
+
+## Beat effects (after the duration: `5.3.8{sd}`)
+
+| Effect | Write |
+|---|---|
+| pick stroke down ⊓ / up V | `{sd}` / `{su}` |
+| chord name above | `{ch "F#5"}` (on the first beat under the name; ♭ → `b`: `"Ab5"`) |
+| text above | `{txt "P"}`, `{txt "accel."}` (there is no accelerando; write it as text) |
+| crescendo / decrescendo hairpin | `{cre}` / `{dec}` on every beat under it |
+| dynamics | `{dy ff}` |
+| fermata | `{fermata (medium 1)}` |
+| tremolo picking | `{tp 16}` |
+
+Several at once: `{sd ch "A5"}`.
+
+## Bends and releases (Stetina-style)
+
+```
+10.2{b (0 2)}.4{d} -.2{b (2 0) h}.16 8.2.16   bend ½, release by tie (unpicked), pull-off to 8
+22.1{b (2 4)}.8                                already bent, picked, pushed further
+17.1.8 -.1{b (0 4)}.4                          bend on the tied continuation
+```
+
+## Bars: time, repeats, endings, sections (at the START of the bar)
+
+| Write | Means |
+|---|---|
+| `\ts (3 4)` | time signature. Always use parentheses: `\ts 3 4` gives a warning and is read wrongly |
+| `\ro` | repeat open (put it on bar 1 when the book only implies "from the top") |
+| `\rc 2` | repeat close, play twice in total (`\rc 4` = four times) |
+| `\ae (1 2)` | ending for passes 1 and 2. Put it on EVERY bar of a multi-bar ending. `\ae 1 2` silently means ending 1 only |
+| `\section ("F" "New Verse")` | rehearsal letter + name |
+| `\jump fine` | "Fine" (doesn't change the play order) |
+
+Bars after the last ending need no `\ae`. Check the result with the
+validator's `play order:` line. For 2 bars + 1st/2nd endings it reads
+`1 2 3 1 2 4`.
+
+## Reading the book
+
+- **Tuning**: look for it in the section heading or the text, which may be
+  on an earlier page. Confirm it from the shapes: a power chord written
+  0-0-0 on strings 6-5-4 means drop D.
+- **Strings**: find the TAB staff's 6 lines. Anchor on a known shape (A5 =
+  0-2-2 on strings 5-4-3) when a digit's line is unclear.
+- **Stacked digits**: staff lines running through a chord stack can look like
+  extra digits ("3 x 2 1" for a three-note chord). Zoom with `crop.py
+  --scale 3` and count: every digit sits centred ON a line.
+- **Rhythm**: read it from the notation staff (or the rhythm stems on
+  rhythm-tab). Check each beat group against its pick strokes: ⊓ V V over one
+  beat = 16th-8th-16th.
+  - A dot BESIDE a number or notehead = dotted rhythm.
+  - A dot BELOW = staccato.
+  - In rhythm-tab, a circled fret with a bare stem = half note. Circled with no
+    stem = whole note.
+- **Arcs**: an arc between DIFFERENT frets on one string = hammer-on/pull-off.
+  Put `{h}` on every note of the run except the last. An arc between the SAME
+  fret = tie (`-`). H / P letters confirm it.
+- **Stetina books**:
+  - The CD track number is the number in a black DIAMOND (◆43) by a section
+    heading; it equals `trackNumber` in tracks.tsv. Numbers in black CIRCLES
+    beside systems (105, 106) are figure numbers, which become the tab names.
+  - Small x's printed beside notes are fret-hand muting marks, not notes, so
+    leave them out. An x ON a line is a dead note (`{x}`).
+- **Fundamental Changes books** (Chris Brooks, Rob Thorpe, Joseph Alexander,
+  Levi Clay):
+  - The audio starts with 4 count-in clicks, and often plays the example
+    twice: once slowly, then (after more clicks) at full speed.
+  - ⊓/V between the staves are pick strokes; "P" is a finger stroke in
+    hybrid picking (`{txt "P"}`).
+
+## How the render differs from the book (expected)
+
+- Tied notes are not repeated in the rendered TAB staff (they show in the
+  notation staff, with the tie).
+- `\ro` draws a repeat-open sign that the book may only imply.
+- The tuning name ("Guitar Standard Tuning") and the tempo are printed above
+  the score.
