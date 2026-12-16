@@ -23,7 +23,6 @@ import Videos from "@/components/Videos";
 import RecordingsView from "@/components/RecordingsView";
 import Tools from "@/components/Tools";
 import CAGEDSystem from "@/components/CAGEDSystem";
-import TabsSection from "@/components/tabs/TabsSection";
 import SongsSection from "@/components/songs/SongsSection";
 import HomeView from "@/components/HomeView";
 import UploadModal from "@/components/UploadModal";
@@ -39,12 +38,12 @@ import { useFocusedPlayer } from "@/lib/usePlayerFocus";
 import { resolvePageFlip } from "@/lib/pageFlips";
 import { DEFAULT_SPLIT, loadSplit, saveSplit, splitFromPointer } from "@/lib/splitPane";
 
-type Section = 'home' | 'lessons' | 'videos' | 'fretboard' | 'chords' | 'tools' | 'circle' | 'jamtracks' | 'recordings' | 'caged' | 'tabs' | 'songs';
+type Section = 'home' | 'lessons' | 'videos' | 'fretboard' | 'chords' | 'tools' | 'circle' | 'jamtracks' | 'recordings' | 'caged' | 'songs';
 
 const getSectionFromPath = (section: string[] | undefined): Section => {
   if (!section || section.length === 0) return 'home';
   const first = section[0];
-  if (first === 'home' || first === 'lessons' || first === 'videos' || first === 'fretboard' || first === 'chords' || first === 'tools' || first === 'circle' || first === 'jamtracks' || first === 'recordings' || first === 'caged' || first === 'tabs' || first === 'songs') {
+  if (first === 'home' || first === 'lessons' || first === 'videos' || first === 'fretboard' || first === 'chords' || first === 'tools' || first === 'circle' || first === 'jamtracks' || first === 'recordings' || first === 'caged' || first === 'songs') {
     return first;
   }
   return 'home';
@@ -2837,8 +2836,6 @@ export default function Home() {
             </div>
           </div>
         </div>
-      ) : activeSection === 'tabs' ? (
-        <TabsSection />
       ) : activeSection === 'songs' ? (
         <SongsSection />
       ) : activeSection === 'videos' ? (

@@ -59,7 +59,7 @@
 ## AlphaTab Integration (2026-02-14)
 - Package: `@coderline/alphatab` v1.8.1
 - Files: `src/components/tab-editor/AlphaTabRenderer.tsx`, `src/components/TabEditor.tsx`
-- API types: `src/types/tab.ts`, tab routes at `src/app/api/tabs/`
+- API types: `src/types/index.ts` (TrackTab), tab routes at `src/app/api/tracks/[id]/tabs/` (the standalone Tabs page and `/api/tabs` were removed Dec 2026)
 - **CRITICAL BUG**: `renderTracks()` fires `scoreLoaded` event (documented in alphaTab.d.ts L2257). Calling `renderTracks()` inside `scoreLoaded` handler creates infinite loop -> 10GB memory.
 - **CRITICAL BUG**: `selectedTrackIndices` array in useEffect deps causes full API destroy/recreate on every track switch (array reference inequality).
 - **FIX PATTERN**: Use `isRenderingTracksRef` guard to break recursion; separate init effect (fileUrl only) from track-filter effect (trackKey string).

@@ -5,7 +5,7 @@ import { linkedTrackSpeed } from "@/lib/speedLink";
  * Re-derive a linked lesson track's playback speed from its tabs and store
  * it. Called by every route that saves, adds or removes a tab, so the stored
  * speed — and the track list's pill — is right wherever the tab was changed
- * (the Guitar Tabs list or the Tabs section).
+ * (the track's tabs list or the editor it opens).
  *
  * Writes the column directly rather than through the tempo route, which
  * treats a speed write as the user setting it by hand and unlinks.

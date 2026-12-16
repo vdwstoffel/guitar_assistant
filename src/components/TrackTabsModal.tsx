@@ -14,8 +14,7 @@ import { linkedTrackSpeed } from "@/lib/speedLink";
 // header, the track separator, and one bar of rests. parseTex (see
 // @/lib/tabscore/parse) rejects an empty string outright, so a brand new tab
 // needs something parseable rather than nothing at all. Actual notation is
-// then written in via the canvas tab editor (the Tabs section), which
-// replaced the old inline VisualTabEditor/TabData grid this modal used to embed.
+// then written in via the canvas tab editor this modal opens on Practice.
 
 interface TrackTabsModalProps {
   track: Track;
@@ -359,7 +358,7 @@ export default function TrackTabsModal({
                 </div>
 
                 <p className="text-xs text-gray-500">
-                  This creates an empty tab. Write the actual notation for it in the Tabs section.
+                  This creates an empty tab. Open it with Practice to write the notation.
                 </p>
 
                 <div className="flex gap-2">
