@@ -598,8 +598,14 @@ export const SCORE_SURFACE_CSS = `
     width: 100% !important;
     height: auto;
   }
+  /*
+    The whole-bar cursor is not drawn: the beat cursor below (the needle)
+    already shows where playback is, and the yellow block over the bar only
+    hid the notes under it. alphaTab still positions the element; it is just
+    left transparent.
+  */
   .at-cursor-bar {
-    background: rgba(255, 242, 0, 0.25);
+    background: transparent;
   }
   /*
     alphaTab names the in-bar playhead .at-cursor-beat (see its
@@ -624,8 +630,7 @@ export const SCORE_SURFACE_CSS = `
   /*
     The drag-selected practice range. alphaTab positions this overlay but
     gives it no background of its own, so without this rule a selected
-    section looks identical to an unselected one. Blue, to stay distinct
-    from the yellow current-bar cursor, which sits under it.
+    section looks identical to an unselected one.
   */
   .at-selection div {
     background: rgba(59, 130, 246, 0.22);

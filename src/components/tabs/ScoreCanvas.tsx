@@ -943,7 +943,7 @@ const ScoreCanvas = forwardRef<ScoreCanvasHandle, ScoreCanvasProps>(function Sco
       */}
       <div className="score-canvas-host relative isolate">
         <div ref={containerRef} className="w-full" />
-        {/* The edit selection: violet, so it is not the caret or the practice loop (blue), the playback bar (yellow) or a broken bar (red, amber). Drawn first, under the caret. */}
+        {/* The edit selection: violet, so it is not the caret or the practice loop (blue) or a broken bar (red, amber). Drawn first, under the caret. */}
         {selectionBoxes.map((box, i) => (
           <div
             key={i}
