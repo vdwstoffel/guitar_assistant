@@ -13,6 +13,14 @@ interface ToolbarPopoverProps {
    */
   active?: boolean;
   disabled?: boolean;
+  /**
+   * Laid over the button face while the pointer is on it — a shortcut for
+   * the one control in the panel reached for most (the speed's − and +).
+   * Its own clickable parts must set `pointer-events-auto`; the rest lets
+   * clicks fall through to the button, so it still opens the panel. It sits
+   * inside the popover, so using it never counts as a click outside.
+   */
+  hoverOverlay?: ReactNode;
   children: ReactNode;
 }
 
@@ -37,6 +45,7 @@ export default function ToolbarPopover({
   ariaLabel,
   active = false,
   disabled = false,
+  hoverOverlay,
   children,
 }: ToolbarPopoverProps) {
   const [open, setOpen] = useState(false);
@@ -68,18 +77,27 @@ export default function ToolbarPopover({
 
   return (
     <div ref={rootRef} className="relative">
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => setOpen((prev) => !prev)}
-        aria-haspopup="true"
-        aria-expanded={open}
-        aria-label={ariaLabel}
-        title={title}
-        className={`${BUTTON} ${active ? ON : open ? OPEN : OFF}`}
-      >
-        {label} ▾
-      </button>
+      {/* Its own hover group: the panel below is inside the root too, and
+          the overlay should not cover the face while you work in the panel. */}
+      <div className="group/face relative">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setOpen((prev) => !prev)}
+          aria-haspopup="true"
+          aria-expanded={open}
+          aria-label={ariaLabel}
+          title={title}
+          className={`${BUTTON} ${active ? ON : open ? OPEN : OFF}`}
+        >
+          {label} ▾
+        </button>
+        {hoverOverlay && !disabled && (
+          <div className="absolute inset-0 hidden group-hover/face:flex pointer-events-none">
+            {hoverOverlay}
+          </div>
+        )}
+      </div>
       {open && !disabled && (
         <div
           role="group"

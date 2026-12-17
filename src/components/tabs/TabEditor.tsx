@@ -11,7 +11,11 @@ import { TAB_EDITOR_SHORTCUTS } from "./tabEditorShortcuts";
 import { readTempo, setOrInsertTempo, setTempo } from "@/lib/tabscore/commands/tempo";
 import { usePracticeSessionTracker } from "@/hooks/usePracticeSessionTracker";
 import type { TrackableItem } from "@/lib/metrics/playedRef";
-import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
+import {
+  clampPlaybackSpeed,
+  MIN_PLAYBACK_SPEED,
+  MAX_PLAYBACK_SPEED,
+} from "@/lib/playbackSpeed";
 import SourcePane from "./SourcePane";
 import TechniquePalette from "./TechniquePalette";
 import ToolbarPopover from "./ToolbarPopover";
@@ -1605,6 +1609,33 @@ export default function TabEditor({
           label={`Speed ${speed}%`}
           title="Practice playback speed — not the written tempo"
           ariaLabel="Playback speed"
+          // Nudging by 1% is most of what the speed is changed for, so the
+          // − and + are on the button itself; the middle still opens the panel.
+          hoverOverlay={
+            <div className="flex-1 flex items-stretch rounded border border-gray-400 bg-gray-500 text-xs text-white overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setSpeed((s) => clampPlaybackSpeed(s - 1))}
+                disabled={speed <= MIN_PLAYBACK_SPEED}
+                title="Slower by 1%"
+                aria-label="Decrease speed by 1%"
+                className="pointer-events-auto px-2 font-bold hover:bg-gray-400 disabled:opacity-40"
+              >
+                −
+              </button>
+              <span className="flex-1 flex items-center justify-center tabular-nums">{speed}%</span>
+              <button
+                type="button"
+                onClick={() => setSpeed((s) => clampPlaybackSpeed(s + 1))}
+                disabled={speed >= MAX_PLAYBACK_SPEED}
+                title="Faster by 1%"
+                aria-label="Increase speed by 1%"
+                className="pointer-events-auto px-2 font-bold hover:bg-gray-400 disabled:opacity-40"
+              >
+                +
+              </button>
+            </div>
+          }
         >
           <PlaybackSpeedControl speed={speed} onChange={setSpeed} />
         </ToolbarPopover>
