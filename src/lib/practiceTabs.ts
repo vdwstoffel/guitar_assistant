@@ -1,10 +1,10 @@
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
 
 /**
- * The Tabs view of Home's "What to Practice Next" card: every tab of the songs
- * being practised, slowest first, so the tab furthest from full tempo is the
- * first one offered. Speed is the only per-tab signal there is: a tab records
- * the speed it was last practised at, but not when (only its song does).
+ * The tabs listed under each song in Home's "What to Practice Next" card,
+ * and what clicking one needs to open it. Speed is the only per-tab signal
+ * there is: a tab records the speed it was last practised at, but not when
+ * (only its song does).
  */
 
 /** One tab of an in-progress song, as /api/in-progress sends it. */
@@ -37,7 +37,7 @@ export function practiceTabRefs(
   ];
 }
 
-/** The fields of an /api/in-progress item this view reads. */
+/** The fields of an /api/in-progress item a tab row is opened with. */
 export interface PracticeTabSource {
   trackId: string | null;
   jamTrackId: string | null;
@@ -46,11 +46,9 @@ export interface PracticeTabSource {
   authorId: string | null;
   bookId: string | null;
   lastPracticed: string | null;
-  isRevisit: boolean;
-  tabs?: PracticeTabRef[];
 }
 
-/** One row of the Tabs view: the tab plus the song it opens into. */
+/** A tab plus the song it opens into. */
 export interface PracticeTabRow extends PracticeTabRef {
   songTitle: string;
   bookName: string | null;
@@ -61,26 +59,15 @@ export interface PracticeTabRow extends PracticeTabRef {
   lastPracticed: string | null;
 }
 
-/**
- * Slowest first. A tie goes to the song played longest ago (never played
- * first), then to the song's own tab order, which the stable sort keeps.
- * Revisit picks are finished songs, not in progress, so they add no tabs.
- */
-export function practiceTabRows(items: PracticeTabSource[]): PracticeTabRow[] {
-  const played = (iso: string | null) => (iso ? new Date(iso).getTime() : -Infinity);
-  const rows: PracticeTabRow[] = items
-    .filter((item) => !item.isRevisit)
-    .flatMap((item) =>
-      (item.tabs ?? []).map((tab) => ({
-        ...tab,
-        songTitle: item.title,
-        bookName: item.bookName,
-        trackId: item.trackId,
-        jamTrackId: item.jamTrackId,
-        authorId: item.authorId,
-        bookId: item.bookId,
-        lastPracticed: item.lastPracticed,
-      })),
-    );
-  return rows.sort((a, b) => a.speed - b.speed || played(a.lastPracticed) - played(b.lastPracticed));
+export function practiceTabRow(song: PracticeTabSource, tab: PracticeTabRef): PracticeTabRow {
+  return {
+    ...tab,
+    songTitle: song.title,
+    bookName: song.bookName,
+    trackId: song.trackId,
+    jamTrackId: song.jamTrackId,
+    authorId: song.authorId,
+    bookId: song.bookId,
+    lastPracticed: song.lastPracticed,
+  };
 }

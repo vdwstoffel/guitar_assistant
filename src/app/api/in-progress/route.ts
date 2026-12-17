@@ -19,7 +19,7 @@ interface PracticeItem {
   bookId: string | null;
   lastPracticed: string | null;
   isRevisit: boolean;
-  /** The song's tabs, for Home's Tabs view. Empty for anything without any. */
+  /** The song's tabs, listed under it on Home. Empty for anything without any. */
   tabs: PracticeTabRef[];
 }
 
