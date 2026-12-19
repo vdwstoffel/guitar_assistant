@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeBarRange } from "./sections";
+import { displayRangeFor, normalizeBarRange } from "./sections";
 
 describe("normalizeBarRange", () => {
   it("passes a sane range through untouched", () => {
@@ -34,5 +34,20 @@ describe("normalizeBarRange", () => {
 
   it("refuses anything when the song has no bars", () => {
     expect(normalizeBarRange({ startBar: 0, endBar: 0 }, 0)).toBeNull();
+  });
+});
+
+describe("displayRangeFor", () => {
+  it("draws every bar when no section is shown", () => {
+    expect(displayRangeFor(null)).toEqual({ startBar: 1, barCount: -1 });
+  });
+
+  it("turns a stored 0-based range into alphaTab's 1-based start and a count", () => {
+    // Main Riff, shown on the score as bars 9-20.
+    expect(displayRangeFor({ startBar: 8, endBar: 19 })).toEqual({ startBar: 9, barCount: 12 });
+  });
+
+  it("draws a one-bar section as one bar", () => {
+    expect(displayRangeFor({ startBar: 0, endBar: 0 })).toEqual({ startBar: 1, barCount: 1 });
   });
 });

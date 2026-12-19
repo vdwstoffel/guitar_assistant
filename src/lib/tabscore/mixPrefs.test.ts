@@ -79,7 +79,7 @@ describe("subscribers", () => {
 
 describe("reading back what was stored", () => {
   it("round-trips through localStorage", async () => {
-    setMix({ volume: 0.4, metronome: 0.8, metronomeOn: true, countIn: true, previewNotes: false });
+    setMix({ volume: 0.4, metronome: 0.8, metronomeOn: true, countIn: true, previewNotes: false, breather: 0 });
     const raw = localStorage.getItem(KEY)!;
     expect(JSON.parse(raw)).toEqual({
       volume: 0.4,
@@ -87,6 +87,7 @@ describe("reading back what was stored", () => {
       metronomeOn: true,
       countIn: true,
       previewNotes: false,
+      breather: 0,
     });
   });
 
@@ -198,6 +199,47 @@ describe("the stored shape", () => {
     localStorage.setItem(KEY, JSON.stringify({ ...DEFAULT_MIX, previewNotes: "false" }));
     return freshModule().then((mod) => {
       expect(mod.getMix().previewNotes).toBe(true);
+    });
+  });
+});
+
+describe("the breather", () => {
+  it("is one bar by default, and for prefs saved before it existed", () => {
+    expect(DEFAULT_MIX.breather).toBe(1);
+    installStorage();
+    localStorage.setItem(KEY, JSON.stringify({ volume: 0.5, metronome: 0.6, metronomeOn: true, countIn: true }));
+    return freshModule().then((mod) => {
+      expect(mod.getMix().breather).toBe(1);
+    });
+  });
+
+  it("ignores the off the first version saved as its default, whenever any listening setting changed", () => {
+    // That build stored `breatherBars: 0` alongside Click and Count-in, so a
+    // stored 0 there says nothing about what the player chose.
+    installStorage();
+    localStorage.setItem(KEY, JSON.stringify({ ...DEFAULT_MIX, breather: undefined, breatherBars: 0 }));
+    return freshModule().then((mod) => {
+      expect(mod.getMix().breather).toBe(1);
+    });
+  });
+
+  it("honours No breather once it is picked", () => {
+    installStorage();
+    localStorage.setItem(KEY, JSON.stringify({ ...DEFAULT_MIX, breather: 0 }));
+    return freshModule().then((mod) => {
+      expect(mod.getMix().breather).toBe(0);
+    });
+  });
+
+  it("reads anything else as the default one bar", () => {
+    installStorage();
+    localStorage.setItem(KEY, JSON.stringify({ ...DEFAULT_MIX, breather: "0" }));
+    return freshModule().then(async (mod) => {
+      expect(mod.getMix().breather).toBe(1);
+      installStorage();
+      localStorage.setItem(KEY, JSON.stringify({ ...DEFAULT_MIX, breather: 2 }));
+      const again = await freshModule();
+      expect(again.getMix().breather).toBe(1);
     });
   });
 });

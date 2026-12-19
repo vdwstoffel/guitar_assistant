@@ -6,6 +6,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import type { GpSong } from "@/types";
 import { useAlphaTabPlayback, SCORE_SURFACE_CSS } from "./useAlphaTabPlayback";
 import GpTrackPicker from "./GpTrackPicker";
@@ -18,6 +19,7 @@ import type { GpSongSection } from "@/types";
 import PlaybackSpeedControl from "@/components/PlaybackSpeedControl";
 import PlaybackMixControl from "@/components/tabs/PlaybackMixControl";
 import SoundBankControl from "@/components/SoundBankControl";
+import LoopButton from "@/components/tabs/LoopButton";
 import {
   subscribeToSoundBankChanges,
   getSoundBankPreference,
@@ -26,6 +28,8 @@ import {
   soundBankById,
 } from "@/lib/soundBank";
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
+import { speedForSection, speedOwner } from "@/lib/gp/sectionSpeed";
+import { displayRangeFor } from "@/lib/gp/sections";
 import { claimGlobalShortcuts } from "@/lib/globalShortcuts";
 import { createPlaybackScrollHandler } from "@/lib/tabscore/playbackScroll";
 import { focusPlayer, focusedPlayer } from "@/lib/playerFocus";
@@ -58,6 +62,25 @@ export interface GpSongPlayerProps {
    * whichever was last clicked into; see `@/lib/playerFocus`.
    */
   keyboard?: "exclusive" | "shared";
+  /**
+   * The saved sections changed — one added, renamed, removed or given a new
+   * speed. The player saves each change itself; this only lets the caller
+   * keep its own copy of the song current, since that copy is what this
+   * player is handed the next time the song is opened.
+   */
+  onSectionsChange?: (sections: GpSongSection[]) => void;
+  /**
+   * Where the Sections panel goes when the page has room for it elsewhere —
+   * the Jam Tracks page puts it beside the track list, giving the score the
+   * width. Left out, the panel sits right of the score. Null means the page
+   * has that place but has not mounted it yet, and the panel waits for it
+   * rather than showing up beside the score for one frame.
+   *
+   * A portal: clicks in it bubble through this component, not through the
+   * element it is drawn in, so picking a riff there gives the keyboard to
+   * this score even when that element is in the recording's pane.
+   */
+  sectionsHost?: HTMLElement | null;
 }
 
 /**
@@ -76,6 +99,8 @@ export default function GpSongPlayer({
   onUpdate,
   onPlayingChange,
   keyboard = "exclusive",
+  onSectionsChange,
+  sectionsHost,
 }: GpSongPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // The element that actually scrolls. alphaTab needs it by reference: left
@@ -113,7 +138,10 @@ export default function GpSongPlayer({
   // flight after `destroyed` has muted the state handler.
   const isPlayingRef = useRef(false);
   const [looping, setLooping] = useState(false);
-  const [speed, setSpeed] = useState(() => clampPlaybackSpeed(song.playbackSpeed));
+  // Two speeds: the song's own, saved on the song, and the one playing now,
+  // which is a saved section's own speed while that section is picked.
+  const [songSpeed, setSongSpeed] = useState(() => clampPlaybackSpeed(song.playbackSpeed));
+  const [speed, setSpeed] = useState(songSpeed);
 
   // The same listening preferences as the tab editor: wanting the click on
   // does not change between one surface and the other.
@@ -330,12 +358,35 @@ export default function GpSongPlayer({
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
   const [draggedRange, setDraggedRange] = useState<BarRange | null>(null);
 
+  // Hand every change to the sections up to the caller's copy of the song.
+  // Without it, leaving the song and coming back reopens it with the list as
+  // it was first loaded: a new section missing, a riff's speed reverted.
+  // Skips the first run, which is the list the caller already has.
+  const onSectionsChangeRef = useRef(onSectionsChange);
+  useEffect(() => {
+    onSectionsChangeRef.current = onSectionsChange;
+  });
+  const sectionsLoadedRef = useRef(false);
+  useEffect(() => {
+    if (!sectionsLoadedRef.current) {
+      sectionsLoadedRef.current = true;
+      return;
+    }
+    onSectionsChangeRef.current?.(sections);
+  }, [sections]);
+
+  // A breather between repeated passes is under way: alphaTab is stopped,
+  // but the practice loop is still running, so the transport reads as playing.
+  const [breathing, setBreathing] = useState(false);
+
   const playback = useAlphaTabPlayback({
     speed,
     looping,
     volume: mix.volume,
     metronomeVolume: metronomeVolumeOf(mix),
     countInVolume: countInVolumeOf(mix),
+    breatherBars: mix.breather,
+    onBreathingChange: setBreathing,
     clickToPlay: true,
     onLoopChange: (range) => {
       setDraggedRange(range);
@@ -344,15 +395,65 @@ export default function GpSongPlayer({
     },
   });
 
+  // The bars drawn on the score: a picked section's alone, or null for all
+  // of them. Only picking a section or Whole song changes it — a drag inside
+  // a shown riff, to mark a smaller one, keeps the riff on screen around it.
+  // The ref is for the setup below, which reads it when a section was picked
+  // before the score had loaded.
+  const [shownRange, setShownRange] = useState<BarRange | null>(null);
+  const shownRangeRef = useRef<BarRange | null>(null);
+  const showBars = useCallback((range: BarRange | null) => {
+    const current = shownRangeRef.current;
+    const unchanged =
+      range === current ||
+      (!!range && !!current && range.startBar === current.startBar && range.endBar === current.endBar);
+    shownRangeRef.current = range;
+    setShownRange(range);
+    const api = apiRef.current;
+    // Re-picking what is already drawn only goes back to its top: a full
+    // re-render of a long score is a visible pause for nothing.
+    if (!api || unchanged) {
+      scrollRef.current?.scrollTo({ top: 0 });
+      return;
+    }
+    try {
+      // alphaTab's own display range. updateSettings only rebuilds the
+      // player when the player mode changes, which this never touches; a
+      // Part switch's renderTracks reuses these settings, so the crop
+      // survives it. The loop is re-highlighted on postRenderFinished.
+      Object.assign(api.settings.display, displayRangeFor(range));
+      api.updateSettings();
+      api.render();
+    } catch {
+      /* the api may be mid-teardown */
+    }
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, []);
+
+  // Picking a riff draws only its bars and plays it once, at its own speed,
+  // stopping at its last bar: Repeat goes off and alphaTab's playback range
+  // does the stopping, leaving the playhead back on the riff's first bar for
+  // the next go. Turn Repeat on to drill it instead.
   const playSection = useCallback(
     (section: GpSongSection) => {
+      const range = { startBar: section.startBar, endBar: section.endBar };
       setActiveSectionId(section.id);
       setDraggedRange(null);
-      setLooping(true);
-      playback.applyLoop({ startBar: section.startBar, endBar: section.endBar });
+      setLooping(false);
+      setSpeed(speedForSection(section, songSpeed));
+      playback.applyLoop(range);
+      showBars(range);
     },
-    [playback],
+    [playback, songSpeed, showBars],
   );
+
+  // Back to the whole song: every bar, at the song's own speed.
+  const playWholeSong = useCallback(() => {
+    setActiveSectionId(null);
+    setSpeed(songSpeed);
+    playback.clearLoop();
+    showBars(null);
+  }, [playback, songSpeed, showBars]);
 
   const saveSection = useCallback(
     async (name: string) => {
@@ -360,7 +461,9 @@ export default function GpSongPlayer({
       const res = await fetch(`/api/gpsongs/${song.id}/sections`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, ...draggedRange }),
+        // Named at the speed it was being played at, which is where its own
+        // speed starts.
+        body: JSON.stringify({ name, ...draggedRange, playbackSpeed: speed }),
       });
       if (!res.ok) return;
       const created: GpSongSection = await res.json();
@@ -368,7 +471,7 @@ export default function GpSongPlayer({
       setDraggedRange(null);
       setActiveSectionId(created.id);
     },
-    [draggedRange, song.id],
+    [draggedRange, song.id, speed],
   );
 
   const renameSection = useCallback(
@@ -387,32 +490,46 @@ export default function GpSongPlayer({
   const deleteSection = useCallback(
     async (id: string) => {
       setSections((prev) => prev.filter((s) => s.id !== id));
-      if (activeSectionId === id) {
-        setActiveSectionId(null);
-        playback.clearLoop();
-      }
+      if (activeSectionId === id) playWholeSong();
       await fetch(`/api/gpsongs/${song.id}/sections/${id}`, { method: "DELETE" }).catch(() => {});
     },
-    [song.id, activeSectionId, playback],
+    [song.id, activeSectionId, playWholeSong],
   );
 
   const handlePlayPause = useCallback(() => {
     const api = apiRef.current;
     if (!api) return;
+    // Pausing during a breather means: no next pass.
+    if (playback.cancelBreather()) return;
     try {
       if (isPlaying) api.pause();
       else api.play();
     } catch {
       /* ignore */
     }
-  }, [isPlaying]);
+  }, [isPlaying, playback]);
 
+  // A speed change is saved to whatever is being played (see speedOwner):
+  // the picked section, nothing yet for an unsaved range, else the song.
   const handleSpeedChange = useCallback(
     (next: number) => {
       setSpeed(next);
-      onUpdate({ playbackSpeed: next });
+      const owner = speedOwner(activeSectionId, draggedRange);
+      if (owner.kind === "song") {
+        setSongSpeed(next);
+        onUpdate({ playbackSpeed: next });
+      } else if (owner.kind === "section") {
+        setSections((prev) =>
+          prev.map((s) => (s.id === owner.id ? { ...s, playbackSpeed: next } : s)),
+        );
+        void fetch(`/api/gpsongs/${song.id}/sections/${owner.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ playbackSpeed: next }),
+        }).catch(() => {});
+      }
     },
-    [onUpdate],
+    [activeSectionId, draggedRange, onUpdate, song.id],
   );
 
   // Record that this song was practised.
@@ -533,6 +650,8 @@ export default function GpSongPlayer({
         // Keep a little music above the active bar rather than pinning it to
         // the very top edge, so you can see what you have just played.
         settings.player.scrollOffsetY = -40;
+        // A section picked while the score was still loading.
+        Object.assign(settings.display, displayRangeFor(shownRangeRef.current));
 
         const api = new AlphaTabApi(containerRef.current, settings);
         api.customScrollHandler = createPlaybackScrollHandler(api);
@@ -666,6 +785,21 @@ export default function GpSongPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [song.filePath, playback]);
 
+  const sectionsPanel = (fill: boolean) => (
+    <GpSectionsPanel
+      sections={sections}
+      activeId={activeSectionId}
+      draggedRange={draggedRange}
+      songSpeed={songSpeed}
+      onPlay={playSection}
+      onWholeSong={playWholeSong}
+      onSave={saveSection}
+      onRename={renameSection}
+      onDelete={deleteSection}
+      fill={fill}
+    />
+  );
+
   return (
     <div
       className="flex flex-col h-full min-h-0 gap-2"
@@ -678,6 +812,14 @@ export default function GpSongPlayer({
         .gp-song-host {
           ${SCORE_SURFACE_CSS}
         }
+        /*
+          With a riff shown alone every bar on screen is the riff, so its
+          range fill would only tint the whole page. The needle still shows
+          where playback is.
+        */
+        .gp-song-host.riff-only .at-selection div {
+          background: transparent;
+        }
       `}</style>
 
       <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -685,16 +827,17 @@ export default function GpSongPlayer({
           type="button"
           disabled={!ready}
           onClick={handlePlayPause}
-          title={isPlaying ? "Pause (Space)" : "Play (Space)"}
-          aria-label={isPlaying ? "Pause" : "Play"}
+          title={isPlaying || breathing ? "Pause (Space)" : "Play (Space)"}
+          aria-label={isPlaying || breathing ? "Pause" : "Play"}
           className="px-2 py-1 text-xs rounded bg-gray-600 border border-gray-500 text-gray-300 hover:bg-gray-500 hover:text-white focus:outline-none focus:border-blue-500 disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          {isPlaying ? "⏸ Pause" : "▶ Play"}
+          {isPlaying || breathing ? "⏸ Pause" : "▶ Play"}
         </button>
         <button
           type="button"
           disabled={!ready}
           onClick={() => {
+            playback.cancelBreather();
             try {
               apiRef.current?.stop();
             } catch {
@@ -706,19 +849,15 @@ export default function GpSongPlayer({
         >
           ⏹ Stop
         </button>
-        <button
-          type="button"
-          onClick={() => setLooping((prev) => !prev)}
-          aria-label="Repeat"
-          aria-pressed={looping}
-          className={`px-2 py-1 text-xs rounded border focus:outline-none focus:border-blue-500 ${
-            looping
-              ? "bg-green-700 border-green-600 text-white hover:bg-green-600"
-              : "bg-gray-600 border-gray-500 text-gray-300 hover:bg-gray-500 hover:text-white"
-          }`}
-        >
-          ⟳ Repeat
-        </button>
+        <LoopButton
+          label="⟳ Repeat"
+          name="Repeat"
+          looping={looping}
+          onToggle={() => setLooping((prev) => !prev)}
+          breatherBars={mix.breather}
+          onBreatherChange={(breather) => updateMix({ breather })}
+          breathing={breathing}
+        />
         <PlaybackSpeedControl speed={speed} onChange={handleSpeedChange} />
         <SoundBankControl
           bankId={soundBankId}
@@ -775,7 +914,7 @@ export default function GpSongPlayer({
             appeared at all until a track switch forced a re-render. Anything
             shown over it is positioned absolutely for the same reason.
           */}
-          <div className="gp-song-host relative">
+          <div className={`gp-song-host relative${shownRange ? " riff-only" : ""}`}>
             <div ref={containerRef} className="w-full" />
           </div>
           {!ready && !error && (
@@ -792,16 +931,9 @@ export default function GpSongPlayer({
             </div>
           )}
         </div>
-        <GpSectionsPanel
-          sections={sections}
-          activeId={activeSectionId}
-          draggedRange={draggedRange}
-          onPlay={playSection}
-          onSave={saveSection}
-          onRename={renameSection}
-          onDelete={deleteSection}
-        />
+        {sectionsHost === undefined && sectionsPanel(false)}
       </div>
+      {sectionsHost && createPortal(sectionsPanel(true), sectionsHost)}
     </div>
   );
 }

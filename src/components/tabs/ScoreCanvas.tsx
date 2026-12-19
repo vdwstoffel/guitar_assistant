@@ -54,6 +54,10 @@ export interface ScoreCanvasProps {
   metronomeVolume?: number;
   /** Count-in tick volume, 0-1. Zero means no count-in, as above. */
   countInVolume?: number;
+  /** Bars of pause between looped passes; see `@/lib/tabscore/breather`. */
+  breatherBars?: number;
+  /** A breather started or ended — for the toolbar's Breather button. */
+  onBreathingChange?: (breathing: boolean) => void;
   /**
    * Which sound bank the score plays with: a URL under `/soundfont/`. A
    * playback preference only — the written notes and their sounds' pitches
@@ -191,6 +195,8 @@ const ScoreCanvas = forwardRef<ScoreCanvasHandle, ScoreCanvasProps>(function Sco
     volume,
     metronomeVolume,
     countInVolume,
+    breatherBars,
+    onBreathingChange,
     soundBankUrl,
     onFinished,
     onLoopChange,
@@ -409,12 +415,17 @@ const ScoreCanvas = forwardRef<ScoreCanvasHandle, ScoreCanvasProps>(function Sco
   // speed, volumes, drag-across-bars to loop — belongs to the shared hook,
   // which the Guitar Pro player uses too. This component keeps only what is
   // about EDITING one.
+  // A breather between looped passes is under way: alphaTab is stopped, but
+  // the loop is still running, so it is reported as playing (see below).
+  const [breathing, setBreathing] = useState(false);
   const playback = useAlphaTabPlayback({
     speed,
     looping,
     volume,
     metronomeVolume,
     countInVolume,
+    breatherBars,
+    onBreathingChange: setBreathing,
     onLoopChange,
     onClick: handleClick,
   });
@@ -790,9 +801,15 @@ const ScoreCanvas = forwardRef<ScoreCanvasHandle, ScoreCanvasProps>(function Sco
     positionSelectionOverlay();
   }, [selection, positionSelectionOverlay]);
 
+  // A breather counts as playing: the toolbar keeps showing Pause, and Space
+  // (play/stop) stops the loop rather than starting the next pass early.
   useEffect(() => {
-    onPlayingChange?.(isPlaying);
-  }, [isPlaying, onPlayingChange]);
+    onPlayingChange?.(isPlaying || breathing);
+  }, [isPlaying, breathing, onPlayingChange]);
+
+  useEffect(() => {
+    onBreathingChange?.(breathing);
+  }, [breathing, onBreathingChange]);
 
   useEffect(() => {
     previewSynthRef.current?.setVolume(volume ?? 1);
@@ -849,6 +866,8 @@ const ScoreCanvas = forwardRef<ScoreCanvasHandle, ScoreCanvasProps>(function Sco
       playPause: () => {
         const api = apiRef.current;
         if (!api) return;
+        // During a breather, pausing means: no next pass.
+        if (playback.cancelBreather()) return;
         try {
           if (isPlayingRef.current) {
             api.pause();
@@ -864,6 +883,7 @@ const ScoreCanvas = forwardRef<ScoreCanvasHandle, ScoreCanvasProps>(function Sco
       playStop: () => {
         const api = apiRef.current;
         if (!api) return;
+        if (playback.cancelBreather()) return;
         try {
           if (isPlayingRef.current) {
             api.stop();
@@ -877,6 +897,7 @@ const ScoreCanvas = forwardRef<ScoreCanvasHandle, ScoreCanvasProps>(function Sco
       },
       clearLoop: () => playback.clearLoop(),
       stop: () => {
+        playback.cancelBreather();
         try {
           apiRef.current?.stop();
         } catch {

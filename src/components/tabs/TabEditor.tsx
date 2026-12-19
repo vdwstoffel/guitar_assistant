@@ -67,6 +67,7 @@ import {
   soundBankById,
 } from "@/lib/soundBank";
 import SoundBankControl from "@/components/SoundBankControl";
+import LoopButton from "./LoopButton";
 import {
   toggleRepeatStart,
   toggleRepeatEnd,
@@ -307,6 +308,8 @@ export default function TabEditor({
   // every edit renders a fresh Score.
   const [selectionAnchor, setSelectionAnchor] = useState<BeatPos | null>(null);
   const [looping, setLooping] = useState(false);
+  // A breather between looped passes is under way (see ScoreCanvas).
+  const [breathing, setBreathing] = useState(false);
   // How loud the score and the click are: a listening preference kept in
   // localStorage, unlike the practice speed, which belongs to the tab. Read
   // through a store so the server's first render and the client's agree —
@@ -878,13 +881,12 @@ export default function TabEditor({
     containerRef.current?.focus();
   }, [cancelPreview]);
 
-  // Dragging out a section is only ever done in order to drill it, so it
-  // turns Loop on by itself; clearing the section leaves Loop alone,
-  // since by then it is an ordinary whole-score loop the user can see.
+  // Dragging out a section leaves Loop as it is. It used to switch Loop on,
+  // but Loop is only ever on because the player clicked it (asked for,
+  // 2026-12-19): a dragged section with Loop off plays once and stops.
   const handleLoopChange = useCallback(
     (range: { startBar: number; endBar: number } | null) => {
       setLoopRange(range);
-      if (range) setLooping(true);
     },
     [],
   );
@@ -1573,20 +1575,15 @@ export default function TabEditor({
           </button>
           {/* "Loop", not "Repeat": the Bar menu's repeat signs are notation,
               and two different things both called Repeat read as one. */}
-          <button
-            type="button"
-            onClick={() => setLooping((prev) => !prev)}
-            title={looping ? "Loop on" : "Loop off"}
-            aria-label="Loop"
-            aria-pressed={looping}
-            className={`px-2 py-1 text-xs rounded border focus:outline-none focus:border-blue-500 ${
-              looping
-                ? "bg-green-700 border-green-600 text-white hover:bg-green-600"
-                : "bg-gray-600 border-gray-500 text-gray-300 hover:bg-gray-500 hover:text-white"
-            }`}
-          >
-            ⟳ Loop
-          </button>
+          <LoopButton
+            label="⟳ Loop"
+            name="Loop"
+            looping={looping}
+            onToggle={() => setLooping((prev) => !prev)}
+            breatherBars={mix.breather}
+            onBreatherChange={(breather) => updateMix({ breather })}
+            breathing={breathing}
+          />
           {loopRange && (
             <span className="flex items-center gap-1 px-2 py-1 text-xs rounded bg-blue-900/60 border border-blue-700 text-blue-200">
               {loopRange.startBar === loopRange.endBar
@@ -1928,6 +1925,8 @@ export default function TabEditor({
             volume={mix.volume}
             metronomeVolume={metronomeVolumeOf(mix)}
             countInVolume={countInVolumeOf(mix)}
+            breatherBars={mix.breather}
+            onBreathingChange={setBreathing}
             soundBankUrl={soundBankById(soundBankId).url}
             onLoopChange={handleLoopChange}
             onCaretClick={handleCaretClick}

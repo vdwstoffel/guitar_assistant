@@ -1,3 +1,5 @@
+import type { BreatherBars } from "./breather";
+
 /**
  * The tab editor's listening preferences: how loud the score plays and
  * whether the metronome clicks.
@@ -31,6 +33,16 @@ export interface MixPrefs {
    * same for every tab.
    */
   previewNotes: boolean;
+  /**
+   * Bars of pause between repeated passes (see `breather.ts`): 1, the
+   * default, or 0 to wrap instantly. How you like to practise rather than a
+   * property of one tab, so it is the same in every tab player.
+   *
+   * Stored as `breather`, not the `breatherBars` of the first version, which
+   * defaulted to off and wrote that 0 out whenever ANY listening setting was
+   * saved. That stored 0 says nothing about a choice, so it is never read.
+   */
+  breather: BreatherBars;
 }
 
 const KEY = "tabEditorMix";
@@ -41,6 +53,7 @@ export const DEFAULT_MIX: MixPrefs = {
   metronomeOn: false,
   countIn: true,
   previewNotes: true,
+  breather: 1,
 };
 
 function clamp01(value: unknown, fallback: number): number {
@@ -69,6 +82,9 @@ function loadMix(): MixPrefs {
       // Same reasoning as countIn: prefs saved before the preview existed
       // carry no flag, and must come back as the default (on).
       previewNotes: p.previewNotes !== false,
+      // Only a stored 0 is a deliberate No breather. Absent — including prefs
+      // holding the first version's `breatherBars` — and junk are the default.
+      breather: p.breather === 0 ? 0 : 1,
     };
   } catch {
     return DEFAULT_MIX;

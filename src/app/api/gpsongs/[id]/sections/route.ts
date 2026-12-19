@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { normalizeBarRange } from "@/lib/gp/sections";
+import { sectionSpeedFromBody } from "@/lib/gp/sectionSpeed";
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -11,7 +12,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { name, startBar, endBar } = await request.json();
+  const { name, startBar, endBar, playbackSpeed } = await request.json();
 
   const song = await prisma.gpSong.findUnique({ where: { id } });
   if (!song) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -33,6 +34,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       startBar: range.startBar,
       endBar: range.endBar,
       sortOrder: count,
+      // The speed it was being played at when it was named.
+      playbackSpeed: sectionSpeedFromBody(playbackSpeed) ?? null,
     },
   });
   return NextResponse.json(section);

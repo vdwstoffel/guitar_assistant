@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { normalizeBarRange } from "@/lib/gp/sections";
+import { sectionSpeedFromBody } from "@/lib/gp/sectionSpeed";
 
 type Ctx = { params: Promise<{ id: string; sectionId: string }> };
 
@@ -11,6 +12,8 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
 
   if (typeof body.name === "string" && body.name.trim()) data.name = body.name.trim();
   if (typeof body.sortOrder === "number") data.sortOrder = body.sortOrder;
+  const speed = sectionSpeedFromBody(body.playbackSpeed);
+  if (speed !== undefined) data.playbackSpeed = speed;
 
   if ("startBar" in body || "endBar" in body) {
     const song = await prisma.gpSong.findUnique({ where: { id } });

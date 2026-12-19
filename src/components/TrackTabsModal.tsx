@@ -33,6 +33,8 @@ interface TrackTabsModalProps {
   onGpImport: (files: FileList) => Promise<string | null>;
   onGpDelete: (id: string) => void;
   onGpPatch: (id: string, patch: Partial<GpSong>) => void;
+  /** An imported tab's saved sections changed; see GpSongPlayer. */
+  onGpSectionsChange?: (id: string, sections: GpSong["sections"]) => void;
   /** Switch "link audio speed to tabs" on or off for this track. */
   onSpeedLinkChange: (linked: boolean) => void;
   /** A linked track's slowest tab changed: play the recording at `speed`. */
@@ -106,6 +108,7 @@ export default function TrackTabsModal({
   onGpImport,
   onGpDelete,
   onGpPatch,
+  onGpSectionsChange,
   onSpeedLinkChange,
   onLinkedSpeed,
   initialPracticeId = null,
@@ -546,6 +549,7 @@ export default function TrackTabsModal({
                   key={practiceRow.id}
                   song={practiceRow.song}
                   onUpdate={(patch) => onGpPatch(practiceRow.id, patch)}
+                  onSectionsChange={(sections) => onGpSectionsChange?.(practiceRow.id, sections)}
                   onPlayingChange={handleGpPlayingChange}
                 />
               )}

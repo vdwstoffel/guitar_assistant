@@ -358,6 +358,9 @@ model GpSongSection {
   startBar  Int
   endBar    Int
   sortOrder Int    @default(0)
+  /// This section's own practice speed, a whole percentage 10-200, so each
+  /// riff is worked up separately from the song. Null = plays at the song's.
+  playbackSpeed Int?
   gpSongId  String
   gpSong    GpSong @relation(fields: [gpSongId], references: [id], onDelete: Cascade)
 

@@ -176,6 +176,12 @@ export default function Home() {
     }
   }, []);
 
+  // The player saves its own sections; this only keeps the list's copy
+  // current, which is what the player is given when the song is reopened.
+  const handleGpSectionsChange = useCallback((id: string, sections: GpSong["sections"]) => {
+    setGpSongs((prev) => prev.map((g) => (g.id === id ? { ...g, sections } : g)));
+  }, []);
+
   // Ref so fetchLibrary callback can access current selectedBookId
   const selectedBookIdRef = useRef<string | null>(null);
   selectedBookIdRef.current = selectedBookId;
@@ -318,6 +324,10 @@ export default function Home() {
   // the two halves share. Read on mount rather than in the initialiser: this
   // page renders on the server too, where localStorage does not exist.
   const [jamSplit, setJamSplit] = useState(DEFAULT_SPLIT);
+  // Beside the track list, where the score's Sections panel is drawn (see
+  // GpSongPlayer's sectionsHost) — state, not a ref, so the player re-renders
+  // into it once it is mounted.
+  const [sectionsHost, setSectionsHost] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     setJamSplit(loadSplit());
   }, []);
@@ -2681,7 +2691,13 @@ export default function Home() {
             // counts when a child stops the event.
             onPointerDownCapture={() => focusPlayer("audio")}
           >
-            <div className="flex-1 min-h-0 overflow-y-auto">
+            {/*
+              The list rarely needs the pane's full width, so while a score is
+              on screen its Sections panel takes the right of this area
+              instead of a column beside the score.
+            */}
+            <div className="flex-1 min-h-0 flex">
+            <div className="flex-1 min-w-0 overflow-y-auto">
               <JamTrackList
                 jamTracks={jamTracks}
                 currentJamTrackId={currentJamTrack?.id ?? null}
@@ -2715,6 +2731,13 @@ export default function Home() {
                   if (song) handleGpSongPatch(id, { favorite: !song.favorite });
                 }}
               />
+            </div>
+            {(currentGpSong || (sharingKeyboard && linkedGpSong)) && (
+              <div
+                ref={setSectionsHost}
+                className="w-2/5 min-w-[180px] shrink-0 overflow-y-auto border-l border-gray-700"
+              />
+            )}
             </div>
             {currentJamTrack && (
               <div
@@ -2845,6 +2868,8 @@ export default function Home() {
                   key={currentGpSong.id}
                   song={currentGpSong}
                   onUpdate={(patch) => handleGpSongPatch(currentGpSong.id, patch)}
+                  onSectionsChange={(sections) => handleGpSectionsChange(currentGpSong.id, sections)}
+                  sectionsHost={sectionsHost}
                 />
               </div>
             ) : sharingKeyboard && linkedGpSong ? (
@@ -2857,6 +2882,8 @@ export default function Home() {
                   key={linkedGpSong.id}
                   song={linkedGpSong}
                   onUpdate={(patch) => handleGpSongPatch(linkedGpSong.id, patch)}
+                  onSectionsChange={(sections) => handleGpSectionsChange(linkedGpSong.id, sections)}
+                  sectionsHost={sectionsHost}
                   // Beside the recording, not over it: Space follows whichever
                   // of the two was last clicked into.
                   keyboard="shared"
@@ -2941,6 +2968,7 @@ export default function Home() {
           onTabDelete={(tabId) => handleTabDelete(tabsTrack.id, tabId)}
           onGpImport={(files) => handleGpImportOntoTrack(tabsTrack.id, files)}
           onGpDelete={handleGpSongDelete}
+          onGpSectionsChange={handleGpSectionsChange}
           onGpPatch={(id, patch) => {
             const save = handleGpSongPatch(id, patch);
             if (tabsOnHome) refreshHomeAfterSave(save);
