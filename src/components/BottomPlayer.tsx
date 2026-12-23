@@ -19,6 +19,7 @@ import type { TrackTabRow } from "@/lib/gp/trackTabRows";
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
 import { announceSpeedUnlinked } from "@/lib/speedLink";
 import { clampTrackVolume, resolveTrackVolume } from "@/lib/trackVolume";
+import { registerOriginalTap } from "@/lib/recordings/originalTap";
 import {
   DEFAULT_DEVICE_ID,
   applyAudioContextSink,
@@ -174,6 +175,17 @@ function BottomPlayer({
   const gainNodeRef = useRef<GainNode | null>(null);
   const volumeGainNodeRef = useRef<GainNode | null>(null);
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
+  // What this player sends to the speakers, for the recorder to keep as "the
+  // original" beside a take. One per context, so a track switch mid-take
+  // keeps feeding the same stream.
+  const originalTapRef = useRef<MediaStreamAudioDestinationNode | null>(null);
+  const unregisterOriginalTapRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => {
+    unregisterOriginalTapRef.current?.();
+    unregisterOriginalTapRef.current = null;
+    try { originalTapRef.current?.disconnect(); } catch { /* ignore */ }
+    originalTapRef.current = null;
+  }, []);
 
   // Volume normalization state (LUFS-based)
   const [normalizeVolume, setNormalizeVolume] = useState(() => {
@@ -406,6 +418,14 @@ function BottomPlayer({
             audioContextRef.current = new AudioContext();
           }
           const ctx = audioContextRef.current;
+          if (!originalTapRef.current) {
+            originalTapRef.current = ctx.createMediaStreamDestination();
+            const tapStream = originalTapRef.current.stream;
+            unregisterOriginalTapRef.current = registerOriginalTap({
+              stream: tapStream,
+              latencySeconds: () => (ctx.outputLatency || 0) + (ctx.baseLatency || 0),
+            });
+          }
           if (ctx.state === 'suspended') ctx.resume();
           gainNodeRef.current = ctx.createGain();
           volumeGainNodeRef.current = ctx.createGain();
@@ -415,6 +435,7 @@ function BottomPlayer({
           sourceNodeRef.current.connect(gainNodeRef.current);
           gainNodeRef.current.connect(volumeGainNodeRef.current);
           volumeGainNodeRef.current.connect(ctx.destination);
+          volumeGainNodeRef.current.connect(originalTapRef.current);
         }
         applyNormGain();
         void applyAudioContextSink(

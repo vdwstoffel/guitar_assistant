@@ -265,6 +265,11 @@ model Recording {
   trackName String?
   trackId   String?
   tempo     Int?
+  /// The song as it was heard while recording (speed, loops, player volume),
+  /// saved as its own file next to the take. Null when nothing was playing.
+  originalPath String?
+  /// How many ms the take lags the original; playback shifts it by this much.
+  syncOffsetMs Int?
   createdAt DateTime @default(now())
 
   @@index([createdAt])

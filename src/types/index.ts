@@ -264,6 +264,10 @@ export interface Recording {
   trackName: string | null;
   trackId: string | null;
   tempo: number | null;
+  /** The original as heard while recording, its own file; null when none. */
+  originalPath: string | null;
+  /** How many ms the take lags the original. */
+  syncOffsetMs: number | null;
   createdAt: string;
 }
 

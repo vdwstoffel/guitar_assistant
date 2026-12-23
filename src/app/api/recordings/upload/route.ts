@@ -5,6 +5,8 @@ import * as path from "path";
 import { audioExtension } from "@/lib/recordings/mime";
 import { parseTempo } from "@/lib/recordings/tempo";
 import { RECORDINGS_FOLDER } from "@/lib/musicFolders";
+import { originalFileName } from "@/lib/recordings/takeMix";
+import { parseSyncOffset } from "@/lib/recordings/syncOffset";
 
 const MUSIC_DIR = process.env.MUSIC_DIR || "./music";
 
@@ -22,6 +24,8 @@ export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
+    const originalRaw = formData.get("original");
+    const original = originalRaw instanceof File && originalRaw.size > 0 ? originalRaw : null;
     const titleRaw = formData.get("title");
     const durationRaw = formData.get("duration");
     const trackNameRaw = formData.get("trackName");
@@ -53,6 +57,18 @@ export async function POST(request: NextRequest) {
     const buffer = Buffer.from(await file.arrayBuffer());
     await fs.writeFile(finalPath, buffer);
 
+    // The song as it was heard, kept as its own file beside the take.
+    let originalPath: string | null = null;
+    if (original) {
+      const originalName = originalFileName(fileName);
+      await fs.writeFile(
+        path.join(recordingsPath, originalName),
+        Buffer.from(await original.arrayBuffer()),
+      );
+      originalPath = path.join(RECORDINGS_FOLDER, originalName);
+    }
+    const syncOffsetMs = originalPath ? parseSyncOffset(formData.get("syncOffsetMs")) : null;
+
     const recording = await prisma.recording.create({
       data: {
         title,
@@ -62,6 +78,8 @@ export async function POST(request: NextRequest) {
         trackName,
         trackId,
         tempo,
+        originalPath,
+        syncOffsetMs,
       },
     });
 

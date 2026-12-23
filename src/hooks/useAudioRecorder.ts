@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { withInputDevice } from "@/lib/audioSink";
+import { OriginalCapture, type CapturedOriginal } from "@/lib/recordings/originalCapture";
+import { estimateSyncOffsetMs } from "@/lib/recordings/syncOffset";
 
 export type RecorderStatus = "idle" | "requesting" | "recording" | "stopping" | "error";
 
@@ -9,6 +11,16 @@ export interface RecordingResult {
   blob: Blob;
   mimeType: string;
   duration: number;
+  /**
+   * The main player's audio as heard during the take, when `start` asked for
+   * it and a song actually played; its own file, never mixed into `blob`.
+   */
+  original?: (CapturedOriginal & { estimatedSyncOffsetMs: number }) | null;
+}
+
+export interface StartOptions {
+  /** Also record what the main player sends to the speakers. */
+  withOriginal?: boolean;
 }
 
 interface UseAudioRecorderResult {
@@ -18,7 +30,7 @@ interface UseAudioRecorderResult {
   permissionGranted: boolean;
   durationMs: number;
   level: number;
-  start: () => Promise<void>;
+  start: (opts?: StartOptions) => Promise<void>;
   /**
    * Stop and hand back what was recorded. When the recorder stopped by itself
    * (the input went away), nobody asked for its result, so it is kept: the
@@ -66,6 +78,15 @@ export function useAudioRecorder(): UseAudioRecorderResult {
   // still mounted when getUserMedia answers; otherwise it closes it again.
   const mountedRef = useRef(true);
   const startGenRef = useRef(0);
+  /** Records the player beside the input, when the take asked for it. */
+  const originalRef = useRef<OriginalCapture | null>(null);
+  /** The input's reported latency for the current take, in seconds. */
+  const inputLatencyRef = useRef(0);
+
+  const disposeOriginal = useCallback(() => {
+    originalRef.current?.dispose();
+    originalRef.current = null;
+  }, []);
 
   const requestPermission = useCallback(async () => {
     setError(null);
@@ -136,16 +157,18 @@ export function useAudioRecorder(): UseAudioRecorderResult {
       resolveStopRef.current?.(null);
       resolveStopRef.current = null;
       keptRef.current = null;
+      disposeOriginal();
       cleanupStream();
     };
-  }, [cleanupStream]);
+  }, [cleanupStream, disposeOriginal]);
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (opts?: StartOptions) => {
     const gen = ++startGenRef.current;
     /** Unmounted, or a newer start began: this one must not take the mic. */
     const abandoned = () => !mountedRef.current || gen !== startGenRef.current;
     setError(null);
     keptRef.current = null;
+    disposeOriginal();
     if (typeof MediaRecorder === "undefined") {
       setError("MediaRecorder is not supported in this browser.");
       setStatus("error");
@@ -168,6 +191,34 @@ export function useAudioRecorder(): UseAudioRecorderResult {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
+      // With the original, both are recorded from one context's clock, so
+      // they start together. Best-effort: if that cannot be set up, the take
+      // is recorded from the input directly, as without it.
+      let capture: OriginalCapture | null = null;
+      let recordStream: MediaStream = stream;
+      if (opts?.withOriginal) {
+        try {
+          capture = new OriginalCapture();
+          const routed = capture.routeInput(stream);
+          if (await capture.ready()) {
+            recordStream = routed;
+          } else {
+            console.warn("Recording without the original: its audio clock never started");
+            capture.dispose();
+            capture = null;
+          }
+        } catch (err) {
+          console.warn("Recording without the original:", err);
+          capture?.dispose();
+          capture = null;
+        }
+        if (abandoned()) {
+          capture?.dispose();
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+      }
+      originalRef.current = capture;
       // A recorder still running (never expected: Record is busy until it
       // stops) is let go first, with its stream, so no mic stays open unowned.
       const previous = mediaRecorderRef.current;
@@ -187,7 +238,7 @@ export function useAudioRecorder(): UseAudioRecorderResult {
       const mimeType = pickSupportedMimeType();
       const recorderOptions: MediaRecorderOptions = { audioBitsPerSecond: 256000 };
       if (mimeType) recorderOptions.mimeType = mimeType;
-      const recorder = new MediaRecorder(stream, recorderOptions);
+      const recorder = new MediaRecorder(recordStream, recorderOptions);
       mediaRecorderRef.current = recorder;
       chunksRef.current = [];
 
@@ -242,8 +293,13 @@ export function useAudioRecorder(): UseAudioRecorderResult {
       };
       animRef.current = window.requestAnimationFrame(tick);
 
+      const inputLatency = stream.getAudioTracks()[0]?.getSettings() as { latency?: number } | undefined;
+      inputLatencyRef.current = inputLatency?.latency ?? 0;
+
       startTimeRef.current = Date.now();
       recorder.start(250);
+      // Right behind the input, so both files share a starting point.
+      capture?.start(mimeType);
       tickRef.current = window.setInterval(() => {
         setDurationMs(Date.now() - startTimeRef.current);
       }, 200);
@@ -254,14 +310,15 @@ export function useAudioRecorder(): UseAudioRecorderResult {
         return;
       }
       console.error("Failed to start recording:", err);
+      disposeOriginal();
       const msg = err instanceof Error ? err.message : "Could not start recording";
       setError(msg);
       setStatus("error");
       cleanupStream();
     }
-  }, [cleanupStream]);
+  }, [cleanupStream, disposeOriginal]);
 
-  const stop = useCallback(() => {
+  const stopInput = useCallback(() => {
     return new Promise<RecordingResult | null>((resolve) => {
       const recorder = mediaRecorderRef.current;
       if (!recorder || recorder.state === "inactive") {
@@ -275,6 +332,27 @@ export function useAudioRecorder(): UseAudioRecorderResult {
       recorder.stop();
     });
   }, []);
+
+  const stop = useCallback(async (): Promise<RecordingResult | null> => {
+    const capture = originalRef.current;
+    originalRef.current = null;
+    // Both stop in the same tick, like they started.
+    const originalDone = capture ? capture.stop() : Promise.resolve(null);
+    const latencySeconds = capture?.latencySeconds() ?? 0;
+    const [result, original] = await Promise.all([stopInput(), originalDone]);
+    capture?.dispose();
+    if (!result || !original) return result;
+    return {
+      ...result,
+      original: {
+        ...original,
+        estimatedSyncOffsetMs: estimateSyncOffsetMs({
+          outputLatency: latencySeconds,
+          inputLatency: inputLatencyRef.current,
+        }),
+      },
+    };
+  }, [stopInput]);
 
   return {
     status,

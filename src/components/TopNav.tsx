@@ -9,6 +9,7 @@ import AudioOutputPicker from './AudioOutputPicker';
 import LastRecordingButton from './LastRecordingButton';
 import { SearchResultTrack, SearchResultBook, SearchResultJamTrack, Recording } from '@/types';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
+import { getDeviceSyncOffset } from '@/lib/recordings/syncOffset';
 import {
   routeContextToSink,
   getAudioSinkPreference,
@@ -264,6 +265,12 @@ const TopNav = memo(function TopNav({ activeSection, onSectionChange, onSearchTr
           fd.append('trackId', np.id);
           fd.append('tempo', Math.round(currentTempoRef.current).toString());
         }
+        if (result.original) {
+          const o = result.original;
+          const oExt = o.mimeType.includes('mp4') ? 'mp4' : o.mimeType.includes('ogg') ? 'ogg' : 'webm';
+          fd.append('original', new File([o.blob], `original.${oExt}`, { type: o.mimeType }));
+          fd.append('syncOffsetMs', String(getDeviceSyncOffset() ?? o.estimatedSyncOffsetMs));
+        }
         const res = await fetch('/api/recordings/upload', { method: 'POST', body: fd });
         if (!res.ok) throw new Error('Upload failed');
         setLastRecording(await res.json());
@@ -275,7 +282,7 @@ const TopNav = memo(function TopNav({ activeSection, onSectionChange, onSearchTr
       }
     } else if (recorder.status === 'idle' || recorder.status === 'error') {
       setRecordingStopSignal((n) => n + 1);
-      await recorder.start();
+      await recorder.start({ withOriginal: true });
     }
   }, [recorder]);
 

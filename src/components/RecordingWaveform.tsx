@@ -16,20 +16,29 @@ interface Props {
   onPause?: () => void;
   onFinish?: () => void;
   onReady?: (duration: number) => void;
+  /**
+   * Display-only mode, for a take played by something else (the mix with its
+   * original): the waveform stays silent, follows `position`, and reports
+   * clicks and drags through `onSeek` (seconds of this file).
+   */
+  position?: number;
+  onSeek?: (t: number) => void;
 }
 
 const RecordingWaveform = forwardRef<RecordingWaveformHandle, Props>(
-  ({ audioUrl, onPlay, onPause, onFinish, onReady }, ref) => {
+  ({ audioUrl, onPlay, onPause, onFinish, onReady, position, onSeek }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const wsRef = useRef<WaveSurfer | null>(null);
     const [shouldLoad, setShouldLoad] = useState(false);
+    const [ready, setReady] = useState(false);
+    const displayOnly = onSeek !== undefined;
 
     // Callbacks change identity on every parent render. Keep the latest in a
     // ref so the WaveSurfer effect doesn't tear down/recreate on each render —
     // which would destroy the instance mid-playback.
-    const callbacksRef = useRef({ onPlay, onPause, onFinish, onReady });
+    const callbacksRef = useRef({ onPlay, onPause, onFinish, onReady, onSeek });
     useEffect(() => {
-      callbacksRef.current = { onPlay, onPause, onFinish, onReady };
+      callbacksRef.current = { onPlay, onPause, onFinish, onReady, onSeek };
     });
 
     useEffect(() => {
@@ -66,9 +75,12 @@ const RecordingWaveform = forwardRef<RecordingWaveformHandle, Props>(
       wsRef.current = ws;
 
       ws.on("ready", () => {
+        if (displayOnly) ws.setMuted(true);
         void routeMediaElementToSink(ws.getMediaElement());
+        setReady(true);
         callbacksRef.current.onReady?.(ws.getDuration());
       });
+      ws.on("interaction", (t) => callbacksRef.current.onSeek?.(t));
       ws.on("play", () => callbacksRef.current.onPlay?.());
       ws.on("pause", () => callbacksRef.current.onPause?.());
       ws.on("finish", () => callbacksRef.current.onFinish?.());
@@ -78,6 +90,7 @@ const RecordingWaveform = forwardRef<RecordingWaveformHandle, Props>(
       });
 
       return () => {
+        setReady(false);
         unsubscribeSink();
         try {
           ws.destroy();
@@ -86,7 +99,14 @@ const RecordingWaveform = forwardRef<RecordingWaveformHandle, Props>(
         }
         wsRef.current = null;
       };
-    }, [shouldLoad, audioUrl]);
+    }, [shouldLoad, audioUrl, displayOnly]);
+
+    // Display-only: follow the position the mix reports.
+    useEffect(() => {
+      const ws = wsRef.current;
+      if (!ready || !ws || position === undefined) return;
+      if (Math.abs(ws.getCurrentTime() - position) > 0.05) ws.setTime(position);
+    }, [ready, position]);
 
     useImperativeHandle(ref, () => ({
       play: () => {

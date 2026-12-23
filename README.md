@@ -115,6 +115,7 @@ A place to brainstorm your own songs: pick a key, play along to whatever drums y
 - Recordings are saved server-side under `music/Recordings/` and stream via the existing audio pipeline
 - Rename, play back, and delete recordings from the **Recordings** tab
 - The recorder panel in the top bar plays back your most recent take in one click, so you can review a run without leaving the page
+- **Record with the original** - Record from the top bar while a lesson track or jam track plays and the song is kept too, as its own file beside your take: exactly as you heard it, at your practice speed, with your loops, pauses and player volume. Your playing is never mixed into it. Play the take back and both play together, locked in time; **Original** and **You** switch either one off, so you can hear just yourself. On the Recordings page (where such takes say *with original*) each part also has its own volume, and **Sync** shifts your playing against the song in 5 ms steps — your take always arrives a little late through the audio interface and browser. Each take keeps its own sync, and new takes on that computer start from the last one you set. If the song never played during a take, only your playing is saved, as before. The Guitar Pro score's playback, the Videos player and the metronome are not captured
 
 ## Getting Started
 

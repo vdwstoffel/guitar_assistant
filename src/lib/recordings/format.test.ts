@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatDuration } from "./format";
+import { formatDuration, recordingAudioUrl } from "./format";
 
 describe("formatDuration", () => {
   it("renders a dash for missing durations", () => {
@@ -25,5 +25,16 @@ describe("formatDuration", () => {
 
   it("renders a dash for negative durations", () => {
     expect(formatDuration(-5)).toBe("—");
+  });
+});
+
+describe("recordingAudioUrl", () => {
+  it("streams a recording file through the audio route, each segment encoded", () => {
+    expect(recordingAudioUrl("Recordings/2026-12-21_10-00-00.original.webm")).toBe(
+      "/api/audio/Recordings/2026-12-21_10-00-00.original.webm",
+    );
+    expect(recordingAudioUrl("Recordings/my take #1.webm")).toBe(
+      "/api/audio/Recordings/my%20take%20%231.webm",
+    );
   });
 });

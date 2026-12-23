@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Recording } from "@/types";
 import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import RecordingWaveform, { RecordingWaveformHandle } from "./RecordingWaveform";
-import { formatDuration } from "@/lib/recordings/format";
+import { formatDuration, recordingAudioUrl } from "@/lib/recordings/format";
+import RecordingMixPanel from "./recordings/RecordingMixPanel";
 
 function formatTimeMs(ms: number): string {
   const total = Math.floor(ms / 1000);
@@ -204,7 +205,7 @@ export default function RecordingsView() {
         ) : (
           <ul className="space-y-2">
             {recordings.map((rec) => {
-              const audioUrl = `/api/audio/${rec.filePath.split("/").map(encodeURIComponent).join("/")}`;
+              const audioUrl = recordingAudioUrl(rec.filePath);
               return (
                 <li
                   key={rec.id}
@@ -268,6 +269,11 @@ export default function RecordingsView() {
                             {rec.tempo}%
                           </span>
                         )}
+                        {rec.originalPath && (
+                          <span className="px-1.5 py-0.5 rounded bg-blue-900/50 text-blue-200">
+                            with original
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -294,20 +300,34 @@ export default function RecordingsView() {
                     </button>
                   </div>
 
-                  <RecordingWaveform
-                    ref={(el) => {
-                      if (el) waveformRefs.current.set(rec.id, el);
-                      else waveformRefs.current.delete(rec.id);
-                    }}
-                    audioUrl={audioUrl}
-                    onPlay={() => setPlayingId(rec.id)}
-                    onPause={() =>
-                      setPlayingId((prev) => (prev === rec.id ? null : prev))
-                    }
-                    onFinish={() =>
-                      setPlayingId((prev) => (prev === rec.id ? null : prev))
-                    }
-                  />
+                  {rec.originalPath ? (
+                    <RecordingMixPanel
+                      ref={(el) => {
+                        if (el) waveformRefs.current.set(rec.id, el);
+                        else waveformRefs.current.delete(rec.id);
+                      }}
+                      recording={rec}
+                      onPlay={() => setPlayingId(rec.id)}
+                      onPause={() =>
+                        setPlayingId((prev) => (prev === rec.id ? null : prev))
+                      }
+                    />
+                  ) : (
+                    <RecordingWaveform
+                      ref={(el) => {
+                        if (el) waveformRefs.current.set(rec.id, el);
+                        else waveformRefs.current.delete(rec.id);
+                      }}
+                      audioUrl={audioUrl}
+                      onPlay={() => setPlayingId(rec.id)}
+                      onPause={() =>
+                        setPlayingId((prev) => (prev === rec.id ? null : prev))
+                      }
+                      onFinish={() =>
+                        setPlayingId((prev) => (prev === rec.id ? null : prev))
+                      }
+                    />
+                  )}
                 </li>
               );
             })}
