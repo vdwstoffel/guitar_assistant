@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Estimate a track's tempo from its recording (for books that print none).
+"""Estimate a track's or lesson video's tempo from its recording (for books that print none).
 
-    python3 estimate_tempo.py <track id | audio file> [--start 0] [--seconds 60]
+    python3 estimate_tempo.py <track id | video id | audio or video file> [--start 0] [--seconds 60]
+
+A lesson video is read straight from its .mp4 (ffmpeg decodes the sound); no
+audio copy is needed.
 
 Long tracks that hold several examples change tempo along the way: point
 --start at the example (in seconds; markers or the waveform show where).
@@ -29,7 +32,7 @@ RATE, HOP = 8000, 80  # 100 frames per second
 FPS = RATE // HOP
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-ap.add_argument("source", help="Track id from tracks.tsv, or a path to an audio file")
+ap.add_argument("source", help="Track or video id from tracks.tsv, or a path to an audio/video file")
 ap.add_argument("--start", type=float, default=0)
 ap.add_argument("--seconds", type=float, default=60)
 a = ap.parse_args()
@@ -37,11 +40,17 @@ a = ap.parse_args()
 path, duration = Path(a.source), None
 if not path.exists():
     con = sqlite3.connect(f"file:{REPO / 'prisma' / 'guitar_assistant.db'}?mode=ro", uri=True)
+    kind = "track"
     row = con.execute("select filePath, duration, title from Track where id = ?", (a.source,)).fetchone()
     if not row:
-        sys.exit(f"{a.source!r} is neither a file nor a Track id")
+        kind = "video"
+        row = con.execute("select filePath, duration, coalesce(title, filename) from BookVideo where id = ?",
+                          (a.source,)).fetchone()
+    if not row:
+        sys.exit(f"{a.source!r} is neither a file nor a track or video id")
     path, duration = REPO / "music" / row[0], row[1]
-    print(f"track  {row[2]}  ({duration:.1f} s)  {path}")
+    length = f"{duration:.1f} s" if duration is not None else "length unknown"
+    print(f"{kind:<5}  {row[2]}  ({length})  {path}")
 
 def onsets(highpass=None):
     """Onset envelope: rise in log frame energy, 10 ms frames."""

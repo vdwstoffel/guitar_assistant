@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import type { Track, TrackTab, GpSong } from "@/types";
+import type { TrackTab, GpSong } from "@/types";
+import { isVideoOwner, tabOwnerTempo, tabOwnerTitle, type TabOwner } from "@/lib/tabOwner";
 import { trackTabRows, type TrackTabRow } from "@/lib/gp/trackTabRows";
 import TabEditor from "./tabs/TabEditor";
 import GpSongPlayer from "./gp/GpSongPlayer";
@@ -17,27 +18,28 @@ import { linkedTrackSpeed } from "@/lib/speedLink";
 // then written in via the canvas tab editor this modal opens on Practice.
 
 interface TrackTabsModalProps {
-  track: Track;
-  /** The Guitar Pro files imported onto this track. */
+  /** The exercise whose tabs these are: a lesson audio track or a lesson video. */
+  owner: TabOwner;
+  /** The Guitar Pro files imported onto this exercise. */
   gpSongs: GpSong[];
   onClose: () => void;
+  /** Create a scored tab on `owner`; the page knows which routes that means. */
   onTabCreate: (
-    trackId: string,
     name: string,
     alphatex: string | null,
     tempo: number
   ) => Promise<TrackTab>;
   onTabUpdate: (tabId: string, updates: Partial<TrackTab>) => Promise<void>;
   onTabDelete: (tabId: string) => Promise<void>;
-  /** Import files onto this track; resolves to a failure message, or null. */
+  /** Import files onto this exercise; resolves to a failure message, or null. */
   onGpImport: (files: FileList) => Promise<string | null>;
   onGpDelete: (id: string) => void;
   onGpPatch: (id: string, patch: Partial<GpSong>) => void;
   /** An imported tab's saved sections changed; see GpSongPlayer. */
   onGpSectionsChange?: (id: string, sections: GpSong["sections"]) => void;
-  /** Switch "link audio speed to tabs" on or off for this track. */
+  /** Switch "link speed to tabs" on or off for this exercise. */
   onSpeedLinkChange: (linked: boolean) => void;
-  /** A linked track's slowest tab changed: play the recording at `speed`. */
+  /** A linked exercise's slowest tab changed: play its audio or video at `speed`. */
   onLinkedSpeed: (speed: number) => void;
   /**
    * Open straight into this row's practice dock, skipping the list (the
@@ -99,7 +101,7 @@ function loadWidth(key: string): number {
 }
 
 export default function TrackTabsModal({
-  track,
+  owner,
   gpSongs,
   onClose,
   onTabCreate,
@@ -115,19 +117,23 @@ export default function TrackTabsModal({
   dockStorageKey = DOCK_KEY,
   defaultDock = "left",
 }: TrackTabsModalProps) {
-  const [tabs, setTabs] = useState<TrackTab[]>(track.tabs ?? []);
+  const [tabs, setTabs] = useState<TrackTab[]>(owner.tabs ?? []);
+  const ownerTitle = tabOwnerTitle(owner);
+  const ownerTempo = tabOwnerTempo(owner);
+  // What the speed link moves: the recording, or the video.
+  const media = isVideoOwner(owner) ? "video" : "audio";
   // Imports are not copied into local state the way scored tabs are: they
   // live in page.tsx, which owns every GpSong in the app, so an import or a
   // delete refreshes them there and arrives back as a prop.
   const rows = useMemo(() => trackTabRows(tabs, gpSongs), [tabs, gpSongs]);
 
-  // "Link audio speed to tabs": the recording follows the slowest row. The
+  // "Link speed to tabs": the recording (or video) follows the slowest row. The
   // rows are the freshest copy of the tabs anywhere on the page — the editor
   // and the player both save through this list — so the value is derived
   // here and pushed out whenever it moves, which is what makes the audio
   // change while a tab's speed is being changed. The server applies the same
   // rule on every tab save, so this only has to update what is on screen.
-  const linked = !!track.linkSpeedToTabs;
+  const linked = !!owner.linkSpeedToTabs;
   const linkedSpeed = useMemo(() => linkedTrackSpeed(rows.map((r) => r.speed)), [rows]);
   const onLinkedSpeedRef = useRef(onLinkedSpeed);
   useEffect(() => {
@@ -224,7 +230,7 @@ export default function TrackTabsModal({
   // in-progress state, revisit-tracks. TabEditor does this internally; the
   // GP player is shared with the jam track side, where the song itself is
   // the thing practised, so there the caller decides instead.
-  const sessionTracker = usePracticeSessionTracker(track);
+  const sessionTracker = usePracticeSessionTracker(owner);
   const sessionTrackerRef = useRef(sessionTracker);
   useEffect(() => {
     sessionTrackerRef.current = sessionTracker;
@@ -253,8 +259,7 @@ export default function TrackTabsModal({
     if (!newName.trim()) return;
     setIsAdding(true);
     try {
-      const tempo = track.tempo ?? 120;
-      const tab = await onTabCreate(track.id, newName.trim(), emptyTabTex(tempo), tempo);
+      const tab = await onTabCreate(newName.trim(), emptyTabTex(ownerTempo), ownerTempo);
       setTabs((prev) => [...prev, tab]);
       setNewName("");
       setShowAddForm(false);
@@ -290,7 +295,7 @@ export default function TrackTabsModal({
             <h2 className="text-white font-semibold">
               Guitar Tabs
               <span className="text-gray-400 font-normal text-sm ml-2">
-                — {track.title}
+                — {ownerTitle}
               </span>
             </h2>
             <button
@@ -413,11 +418,11 @@ export default function TrackTabsModal({
                   className="mt-0.5 accent-green-600"
                 />
                 <span className="min-w-0">
-                  <span className="block text-sm text-gray-200">🔗 Link audio speed to tabs</span>
+                  <span className="block text-sm text-gray-200">🔗 Link {media} speed to tabs</span>
                   <span className="block text-xs text-gray-500">
                     {linked && linkedSpeed !== null
-                      ? `The recording plays at your slowest tab's speed — now ${linkedSpeed}%. Changing the audio speed yourself unlinks it.`
-                      : "Plays the recording at your slowest tab's speed (max 100%)."}
+                      ? `The ${media === "video" ? "video" : "recording"} plays at your slowest tab's speed — now ${linkedSpeed}%. Changing the ${media} speed yourself unlinks it.`
+                      : `Plays the ${media === "video" ? "video" : "recording"} at your slowest tab's speed (max 100%).`}
                   </span>
                 </span>
               </label>
@@ -488,7 +493,7 @@ export default function TrackTabsModal({
             <div className="flex items-center justify-between gap-2 px-4 py-2 border-b border-gray-700 shrink-0">
               <h2 className="text-white font-semibold truncate min-w-0">
                 {practiceRow.name}
-                <span className="ml-2 text-xs font-normal text-gray-400">{track.title}</span>
+                <span className="ml-2 text-xs font-normal text-gray-400">{ownerTitle}</span>
               </h2>
               <div className="flex items-center gap-1 shrink-0">
                 {(
@@ -530,12 +535,12 @@ export default function TrackTabsModal({
                   initialTex={
                     practiceRow.tab.alphatex && practiceRow.tab.alphatex.trim() !== ""
                       ? practiceRow.tab.alphatex
-                      : emptyTabTex(track.tempo ?? 120)
+                      : emptyTabTex(ownerTempo)
                   }
                   initialSpeed={practiceRow.tab.playbackSpeed}
                   // Opened from a song, so playing here counts toward the
-                  // track's practice metrics.
-                  track={track}
+                  // exercise's practice metrics.
+                  track={owner}
                   // Practice first: the source pane is one click away.
                   initialShowSource={false}
                   onSave={(patch) => handleSaveFromPlayer(practiceRow.id, patch)}

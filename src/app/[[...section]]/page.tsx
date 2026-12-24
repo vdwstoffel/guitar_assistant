@@ -9,6 +9,9 @@ import GpSongPlayer from "@/components/gp/GpSongPlayer";
 import { describeUploadFailures } from "@/lib/gp/uploadErrors";
 import { isStandaloneGpSong } from "@/lib/gp/parentLink";
 import { trackTabRows } from "@/lib/gp/trackTabRows";
+import { isVideoOwner, speedLinkApiPath, tabsApiPath, type TabOwner } from "@/lib/tabOwner";
+import { videoForPage, videosOnPage } from "@/lib/video/pageVideo";
+import BookVideoSwitch from "@/components/BookVideoSwitch";
 import type { PracticeTabRow } from "@/lib/practiceTabs";
 import AddRecordingButton from "@/components/gp/AddRecordingButton";
 import AddTabFromSongsterr from "@/components/gp/AddTabFromSongsterr";
@@ -138,17 +141,17 @@ export default function Home() {
   );
 
   /**
-   * Import Guitar Pro files as tabs on one lesson exercise.
+   * Import Guitar Pro files as tabs on one lesson exercise (track or video).
    *
    * Resolves to a message to show in the modal rather than alerting here:
    * the modal is a focused panel, and an alert over it reads as the page
    * complaining rather than the form.
    */
-  const handleGpImportOntoTrack = useCallback(
-    async (trackId: string, files: FileList): Promise<string | null> => {
+  const handleGpImportOnto = useCallback(
+    async (owner: TabOwner, files: FileList): Promise<string | null> => {
       const body = new FormData();
       for (const file of Array.from(files)) body.append("files", file);
-      body.append("trackId", trackId);
+      body.append(isVideoOwner(owner) ? "bookVideoId" : "trackId", owner.id);
       try {
         const res = await fetch("/api/gpsongs/upload", { method: "POST", body });
         const data = await res.json().catch(() => ({}));
@@ -242,7 +245,8 @@ export default function Home() {
     ),
     [authors]
   );
-  const [tabsTrack, setTabsTrack] = useState<Track | null>(null);
+  // The exercise whose Guitar Tabs list is open: a lesson track or video.
+  const [tabsOwner, setTabsOwner] = useState<TabOwner | null>(null);
   // Set when a tab was picked from the player's ♫ menu or on Home: the dialog
   // opens straight into that tab and closes with it.
   const [tabsInitialId, setTabsInitialId] = useState<string | null>(null);
@@ -254,6 +258,13 @@ export default function Home() {
       : [],
     [currentTrack, gpSongs],
   );
+  // A video row's ♫: its tabs open beside whatever the right pane shows (the
+  // book's PDF, usually) — the video is not selected, so nothing switches.
+  const handleVideoTabs = useCallback((video: BookVideo, rowId: string | null) => {
+    setTabsOnHome(false);
+    setTabsInitialId(rowId);
+    setTabsOwner(video);
+  }, []);
   // A tab picked on Home opens right there, docked right so the list stays
   // in view, instead of taking the user to its book. Closing it bumps the
   // token so Home refetches and the speeds re-sort.
@@ -274,6 +285,20 @@ export default function Home() {
   }, []);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<BookVideo | null>(null);
+  // Any lesson video's tabs, both kinds, for the ♫ on its row in the list.
+  // Stable until the imports change, so the memoised chapter rows keep it.
+  const videoTabRows = useCallback(
+    (video: BookVideo) =>
+      trackTabRows(video.tabs ?? [], gpSongs.filter((g) => g.bookVideoId === video.id)),
+    [gpSongs],
+  );
+  // The selected lesson video's tabs, both kinds, for its ♫ menu.
+  const currentVideoTabRows = useMemo(
+    () => selectedVideo
+      ? trackTabRows(selectedVideo.tabs ?? [], gpSongs.filter((g) => g.bookVideoId === selectedVideo.id))
+      : [],
+    [selectedVideo, gpSongs],
+  );
   const [showVideo, setShowVideo] = useState(false);
 
   // Helper: update a track inside selectedBookDetail (both uncategorized and chapter tracks)
@@ -981,7 +1006,7 @@ export default function Home() {
       handleGoToTrackFromMetrics(null, row.jamTrackId, null, null);
       return;
     }
-    if (!row.trackId || !row.bookId) return;
+    if (!(row.trackId || row.bookVideoId) || !row.bookId) return;
     // Straight from the API, not fetchBookDetail: that would also change
     // the Lessons selection. The latest click wins if two overlap.
     const request = ++homeTabRequestRef.current;
@@ -989,13 +1014,17 @@ export default function Home() {
       const res = await fetch(`/api/books/${row.bookId}/detail`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const book: Book = await res.json();
-      const track = book.tracks?.find((t) => t.id === row.trackId)
-        ?? book.chapters?.flatMap((ch) => ch.tracks).find((t) => t.id === row.trackId);
-      if (!track || request !== homeTabRequestRef.current) return;
+      // A lesson track's tab or a lesson video's: either opens right here.
+      const owner: TabOwner | undefined = row.bookVideoId
+        ? (book.videos ?? []).find((v) => v.id === row.bookVideoId)
+          ?? book.chapters?.flatMap((ch) => ch.videos ?? []).find((v) => v.id === row.bookVideoId)
+        : book.tracks?.find((t) => t.id === row.trackId)
+          ?? book.chapters?.flatMap((ch) => ch.tracks).find((t) => t.id === row.trackId);
+      if (!owner || request !== homeTabRequestRef.current) return;
       homePanelOpenRef.current = true;
       setTabsOnHome(true);
       setTabsInitialId(row.id);
-      setTabsTrack(track);
+      setTabsOwner(owner);
     } catch (error) {
       console.error("Failed to open the tab:", error);
     }
@@ -1294,6 +1323,11 @@ export default function Home() {
     (videoId: string, updater: (video: BookVideo) => BookVideo) => {
       setSelectedBookDetail(prev => {
         if (!prev) return prev;
+        // Not one of this book's videos (callers may pass any id, e.g. a
+        // speed event for a track): leave the detail untouched, no re-render.
+        const isOurs = prev.videos?.some(v => v.id === videoId)
+          || prev.chapters?.some(ch => ch.videos?.some(v => v.id === videoId));
+        if (!isOurs) return prev;
         const newVideos = prev.videos?.map(v => (v.id === videoId ? updater(v) : v));
         let chaptersChanged = false;
         const newChapters = prev.chapters?.map(ch => {
@@ -1366,32 +1400,52 @@ export default function Home() {
     updateTracksInBookDetail(tracks => applySavedPlaybackSpeed(tracks, trackId, clamped));
   }, [updateTracksInBookDetail]);
 
-  // "Link audio speed to tabs" (lib/speedLink). The flag lives on the track,
-  // so every copy the page holds has to hear about it: the playing track
-  // (the player's 🔗), the book's list, and the Guitar Tabs list's snapshot
-  // (the toggle).
-  const setTrackSpeedLink = useCallback((trackId: string, linked: boolean) => {
-    const apply = (t: Track) =>
-      !!t.linkSpeedToTabs === linked ? t : { ...t, linkSpeedToTabs: linked };
-    setCurrentTrack(prev => (prev?.id === trackId ? apply(prev) : prev));
-    setTabsTrack(prev => (prev?.id === trackId ? apply(prev) : prev));
-    updateTrackInBookDetail(trackId, apply);
-  }, [updateTrackInBookDetail]);
+  // "Link speed to tabs" (lib/speedLink). The flag lives on the lesson track
+  // or video, so every copy the page holds has to hear about it: the playing
+  // track or selected video (the player's 🔗), the book's list, and the
+  // Guitar Tabs list's snapshot (the toggle). By id alone, because the unlink
+  // event carries nothing else; ids are UUIDs, so a track's never matches a
+  // video's.
+  const setSpeedLink = useCallback((id: string, linked: boolean) => {
+    const apply = <T extends TabOwner>(o: T): T =>
+      !!o.linkSpeedToTabs === linked ? o : { ...o, linkSpeedToTabs: linked };
+    setCurrentTrack(prev => (prev?.id === id ? apply(prev) : prev));
+    setSelectedVideo(prev => (prev?.id === id ? apply(prev) : prev));
+    setTabsOwner(prev => (prev?.id === id ? apply(prev) : prev));
+    updateTrackInBookDetail(id, apply);
+    updateVideoInBookDetail(id, apply);
+  }, [updateTrackInBookDetail, updateVideoInBookDetail]);
+
+  // A lesson video's speed can change outside the page's own handlers — its
+  // row's speed pill clears it (saving null, announcing 100). Mirror every
+  // such change into the page's copies of that video, or selecting it again
+  // later would hand the player the old speed. Track ids are ignored:
+  // updateVideoInBookDetail leaves the detail alone for an id it lacks.
+  useEffect(() => {
+    const onSpeed = (event: Event) => {
+      const { trackId: id, speed } = (event as CustomEvent<{ trackId: string; speed: number }>).detail;
+      const apply = (v: BookVideo) => (v.playbackSpeed === speed ? v : { ...v, playbackSpeed: speed });
+      setSelectedVideo(prev => (prev?.id === id ? apply(prev) : prev));
+      updateVideoInBookDetail(id, apply);
+    };
+    window.addEventListener('playbackSpeedChange', onSpeed);
+    return () => window.removeEventListener('playbackSpeedChange', onSpeed);
+  }, [updateVideoInBookDetail]);
 
   // Setting the speed by hand breaks the link. The server unlinks on that
   // same save; this keeps the page from waiting for a refetch to agree.
   useEffect(() => {
     const onUnlinked = (event: Event) => {
-      setTrackSpeedLink((event as CustomEvent<SpeedUnlinkedDetail>).detail.trackId, false);
+      setSpeedLink((event as CustomEvent<SpeedUnlinkedDetail>).detail.trackId, false);
     };
     window.addEventListener(SPEED_UNLINKED_EVENT, onUnlinked);
     return () => window.removeEventListener(SPEED_UNLINKED_EVENT, onUnlinked);
-  }, [setTrackSpeedLink]);
+  }, [setSpeedLink]);
 
-  const handleSpeedLinkToggle = useCallback(async (trackId: string, linked: boolean) => {
-    setTrackSpeedLink(trackId, linked);
+  const handleSpeedLinkToggle = useCallback(async (owner: TabOwner, linked: boolean) => {
+    setSpeedLink(owner.id, linked);
     try {
-      const res = await fetch(`/api/tracks/${trackId}/tempo`, {
+      const res = await fetch(speedLinkApiPath(owner), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ linkSpeedToTabs: linked }),
@@ -1399,20 +1453,27 @@ export default function Home() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     } catch (error) {
       console.error("Failed to save the speed link:", error);
-      setTrackSpeedLink(trackId, !linked);
+      setSpeedLink(owner.id, !linked);
     }
-  }, [setTrackSpeedLink]);
+  }, [setSpeedLink]);
 
-  // The Guitar Tabs list worked out a new speed for a linked track: mirror it
-  // into the page's copies and the open player. Nothing is saved here — the
-  // server stored the same value when the tab itself was saved
-  // (lib/speedLinkSync), or when the link was switched on.
-  const handleLinkedSpeed = useCallback((trackId: string, speed: number) => {
-    handleTrackPlaybackSpeedChange(trackId, speed);
+  // The Guitar Tabs list worked out a new speed for a linked exercise: mirror
+  // it into the page's copies and the open player (BottomPlayer or
+  // VideoPlayer, both listening on `playbackSpeedChange` by id). Nothing is
+  // saved here — the server stored the same value when the tab itself was
+  // saved (lib/speedLinkSync), or when the link was switched on.
+  const handleLinkedSpeed = useCallback((owner: TabOwner, speed: number) => {
+    const clamped = clampPlaybackSpeed(speed);
+    if (isVideoOwner(owner)) {
+      setSelectedVideo(prev => (prev?.id === owner.id ? { ...prev, playbackSpeed: clamped } : prev));
+      updateVideoInBookDetail(owner.id, v => ({ ...v, playbackSpeed: clamped }));
+    } else {
+      handleTrackPlaybackSpeedChange(owner.id, clamped);
+    }
     window.dispatchEvent(new CustomEvent('playbackSpeedChange', {
-      detail: { trackId, speed: clampPlaybackSpeed(speed) },
+      detail: { trackId: owner.id, speed: clamped },
     }));
-  }, [handleTrackPlaybackSpeedChange]);
+  }, [handleTrackPlaybackSpeedChange, updateVideoInBookDetail]);
 
   const handleVideoVolumeChange = (videoId: string, volume: number) => {
     setSelectedVideo(prev => (prev?.id === videoId ? { ...prev, volume } : prev));
@@ -1502,50 +1563,55 @@ export default function Home() {
     }
   };
 
+  // A lesson exercise's scored tabs changed: change every copy the page
+  // holds — the book's list, and the playing track or the selected video.
+  // The Guitar Tabs list keeps its own copy, seeded when it opened.
+  const updateOwnerTabs = (owner: TabOwner, change: (tabs: TrackTab[]) => TrackTab[]) => {
+    if (isVideoOwner(owner)) {
+      updateVideoInBookDetail(owner.id, v => ({ ...v, tabs: change(v.tabs ?? []) }));
+      setSelectedVideo(prev =>
+        prev?.id === owner.id ? { ...prev, tabs: change(prev.tabs ?? []) } : prev
+      );
+    } else {
+      updateTrackInBookDetail(owner.id, t => ({ ...t, tabs: change(t.tabs ?? []) }));
+      setCurrentTrack(prev =>
+        prev?.id === owner.id ? { ...prev, tabs: change(prev.tabs ?? []) } : prev
+      );
+    }
+  };
+
   const handleTabCreate = async (
-    trackId: string,
+    owner: TabOwner,
     name: string,
     alphatex: string | null,
     tempo: number
   ) => {
-    const res = await fetch(`/api/tracks/${trackId}/tabs`, {
+    const res = await fetch(tabsApiPath(owner), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, alphatex, tempo }),
     });
-    const tab = await res.json();
-    updateTrackInBookDetail(trackId, t => ({ ...t, tabs: [...(t.tabs ?? []), tab] }));
-    setCurrentTrack(prev =>
-      prev?.id === trackId ? { ...prev, tabs: [...(prev.tabs ?? []), tab] } : prev
-    );
+    const tab: TrackTab = await res.json();
+    updateOwnerTabs(owner, tabs => [...tabs, tab]);
     return tab;
   };
 
-  // By the tab's own track, not the current one: a tab can be open while
-  // another track is playing, or on Home with no track selected at all.
-  const handleTabUpdate = async (trackId: string, tabId: string, updates: { name?: string; alphatex?: string | null; tempo?: number; playbackSpeed?: number | null }) => {
-    await fetch(`/api/tracks/${trackId}/tabs/${tabId}`, {
+  // By the tab's own exercise, not the current one: a tab can be open while
+  // another track is playing, or on Home with nothing selected at all.
+  const handleTabUpdate = async (owner: TabOwner, tabId: string, updates: { name?: string; alphatex?: string | null; tempo?: number; playbackSpeed?: number | null }) => {
+    await fetch(`${tabsApiPath(owner)}/${tabId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
     });
-    const applyUpdate = (tabs: TrackTab[]) =>
-      tabs.map(t => (t.id === tabId ? { ...t, ...updates } : t));
-    updateTrackInBookDetail(trackId, t => ({ ...t, tabs: applyUpdate(t.tabs ?? []) }));
-    setCurrentTrack(prev =>
-      prev?.id === trackId ? { ...prev, tabs: applyUpdate(prev.tabs ?? []) } : prev
-    );
+    updateOwnerTabs(owner, tabs => tabs.map(t => (t.id === tabId ? { ...t, ...updates } : t)));
   };
 
-  const handleTabDelete = async (trackId: string, tabId: string) => {
-    await fetch(`/api/tracks/${trackId}/tabs/${tabId}`, {
+  const handleTabDelete = async (owner: TabOwner, tabId: string) => {
+    await fetch(`${tabsApiPath(owner)}/${tabId}`, {
       method: "DELETE",
     });
-    const removeTab = (tabs: TrackTab[]) => tabs.filter(t => t.id !== tabId);
-    updateTrackInBookDetail(trackId, t => ({ ...t, tabs: removeTab(t.tabs ?? []) }));
-    setCurrentTrack(prev =>
-      prev?.id === trackId ? { ...prev, tabs: removeTab(prev.tabs ?? []) } : prev
-    );
+    updateOwnerTabs(owner, tabs => tabs.filter(t => t.id !== tabId));
   };
 
   const handleMetadataUpdate = async (
@@ -2380,6 +2446,23 @@ export default function Home() {
     }
   }, [selectedVideo?.id, selectedVideo?.pdfPage]);
 
+  // Book | Video switch over the book pane (books that have lesson videos):
+  // "Video" opens the video printed on the page being read — see
+  // lib/video/pageVideo. While a video plays, pdfPage follows it (above).
+  const bookVideos = useMemo(
+    () => selectedBookDetail
+      ? [...(selectedBookDetail.videos ?? []), ...(selectedBookDetail.chapters ?? []).flatMap(ch => ch.videos ?? [])]
+      : [],
+    [selectedBookDetail],
+  );
+  const videoToOpen = useMemo(
+    () => videoForPage(bookVideos, pdfPage, selectedVideo?.id ?? null),
+    [bookVideos, pdfPage, selectedVideo?.id],
+  );
+  const pageVideos = useMemo(() => videosOnPage(bookVideos, pdfPage), [bookVideos, pdfPage]);
+  const bookPdfPath = selectedBookDetail?.pdfPath ?? null;
+  const showBookVideoSwitch = !!bookPdfPath && bookVideos.length > 0;
+
   // Reset video state when selected book changes
   useEffect(() => {
     setSelectedVideo(null);
@@ -2453,6 +2536,8 @@ export default function Home() {
                     onLibraryRefresh={fetchLibrary}
                     onExtractAudio={handleExtractAudio}
                     extractingVideoId={extractingVideoId}
+                    videoTabRows={videoTabRows}
+                    onVideoTabs={handleVideoTabs}
                   />
                 ) : (
                   <BookGrid
@@ -2489,8 +2574,8 @@ export default function Home() {
                   onMarkerBarStateChange={setMarkerBarState}
                   onTimeUpdate={stableOnTimeUpdate}
                   onSeekReady={stableOnSeekReady}
-                  onTrackTabs={currentTrack ? () => { setTabsOnHome(false); setTabsInitialId(null); setTabsTrack(currentTrack); } : undefined}
-                  onTrackTabOpen={currentTrack ? (id) => { setTabsOnHome(false); setTabsInitialId(id); setTabsTrack(currentTrack); } : undefined}
+                  onTrackTabs={currentTrack ? () => { setTabsOnHome(false); setTabsInitialId(null); setTabsOwner(currentTrack); } : undefined}
+                  onTrackTabOpen={currentTrack ? (id) => { setTabsOnHome(false); setTabsInitialId(id); setTabsOwner(currentTrack); } : undefined}
                   trackTabRows={currentTabRows}
                   currentPdfPage={pdfPage}
                   onPageFlipAdd={(t, p) => setPageFlipDialog({ open: true, timestamp: t, defaultPage: p })}
@@ -2507,7 +2592,23 @@ export default function Home() {
             </div>
 
             {/* PDF/Video Panel - Hidden on mobile and when no book selected, visible on xl+ */}
-            <div className={`${selectedBookId ? `hidden xl:flex ${pdfPaneWidth}` : 'hidden'} flex-col`}>
+            <div className={`${selectedBookId ? `hidden xl:flex ${pdfPaneWidth}` : 'hidden'} relative flex-col`}>
+              {showBookVideoSwitch && (
+                <BookVideoSwitch
+                  showingVideo={!!selectedVideo && showVideo}
+                  videoToOpen={videoToOpen}
+                  pageVideos={pageVideos}
+                  activeVideoId={selectedVideo?.id ?? null}
+                  onBook={() => {
+                    handleShowPdf(bookPdfPath!);
+                    setShowVideo(false);
+                  }}
+                  onVideo={(video) => {
+                    if (video.id !== selectedVideo?.id) handleVideoSelect(video);
+                    setShowVideo(true);
+                  }}
+                />
+              )}
               {selectedVideo && showVideo ? (
                 /* Video Player - Full Height */
                 <div className="flex-1 overflow-hidden">
@@ -2532,6 +2633,9 @@ export default function Home() {
                     onPlaybackSpeedChange={(speed) =>
                       handleVideoPlaybackSpeedChange(selectedVideo.id, speed)
                     }
+                    tabRows={currentVideoTabRows}
+                    onTabs={() => { setTabsOnHome(false); setTabsInitialId(null); setTabsOwner(selectedVideo); }}
+                    onTabOpen={(id) => { setTabsOnHome(false); setTabsInitialId(id); setTabsOwner(selectedVideo); }}
                   />
                 </div>
               ) : pdfPath ? (
@@ -2943,15 +3047,17 @@ export default function Home() {
         authors={authors}
       />
 
-      {tabsTrack && (
+      {tabsOwner && (
         <TrackTabsModal
-          // Its tab list is local state seeded from track.tabs at mount, so a
-          // pick from another track's ♫ menu must mount a fresh dialog.
-          key={tabsTrack.id}
-          track={tabsTrack}
-          gpSongs={gpSongs.filter((g) => g.trackId === tabsTrack.id)}
+          // Its tab list is local state seeded from owner.tabs at mount, so a
+          // pick from another exercise's ♫ menu must mount a fresh dialog.
+          key={tabsOwner.id}
+          owner={tabsOwner}
+          gpSongs={gpSongs.filter((g) =>
+            isVideoOwner(tabsOwner) ? g.bookVideoId === tabsOwner.id : g.trackId === tabsOwner.id
+          )}
           onClose={() => {
-            setTabsTrack(null);
+            setTabsOwner(null);
             setTabsInitialId(null);
             if (tabsOnHome) {
               homePanelOpenRef.current = false;
@@ -2959,22 +3065,22 @@ export default function Home() {
               setHomeRefreshToken((n) => n + 1);
             }
           }}
-          onTabCreate={handleTabCreate}
+          onTabCreate={(name, alphatex, tempo) => handleTabCreate(tabsOwner, name, alphatex, tempo)}
           onTabUpdate={(tabId, updates) => {
-            const save = handleTabUpdate(tabsTrack.id, tabId, updates);
+            const save = handleTabUpdate(tabsOwner, tabId, updates);
             if (tabsOnHome) refreshHomeAfterSave(save);
             return save;
           }}
-          onTabDelete={(tabId) => handleTabDelete(tabsTrack.id, tabId)}
-          onGpImport={(files) => handleGpImportOntoTrack(tabsTrack.id, files)}
+          onTabDelete={(tabId) => handleTabDelete(tabsOwner, tabId)}
+          onGpImport={(files) => handleGpImportOnto(tabsOwner, files)}
           onGpDelete={handleGpSongDelete}
           onGpSectionsChange={handleGpSectionsChange}
           onGpPatch={(id, patch) => {
             const save = handleGpSongPatch(id, patch);
             if (tabsOnHome) refreshHomeAfterSave(save);
           }}
-          onSpeedLinkChange={(linked) => handleSpeedLinkToggle(tabsTrack.id, linked)}
-          onLinkedSpeed={(speed) => handleLinkedSpeed(tabsTrack.id, speed)}
+          onSpeedLinkChange={(linked) => handleSpeedLinkToggle(tabsOwner, linked)}
+          onLinkedSpeed={(speed) => handleLinkedSpeed(tabsOwner, speed)}
           initialPracticeId={tabsInitialId}
           dockStorageKey={tabsOnHome ? "tabEditorDockHome" : undefined}
           defaultDock={tabsOnHome ? "right" : undefined}

@@ -10,9 +10,18 @@ export interface VideoEditModalProps {
   onClose: () => void;
   onSave: (videoId: string, filename: string, sortOrder: number, title: string | null, trackNumber: number | null, pdfPage: number | null, chapterId: string | null) => Promise<void>;
   onDelete?: (videoId: string) => Promise<void>;
+  /**
+   * Make a lesson audio track from this video's sound. Omitted once the video
+   * already has one. Moved here from the row, whose spot is the ♫ tabs button.
+   */
+  onExtractAudio?: () => void;
+  /** This video's audio is being extracted right now. */
+  extracting?: boolean;
+  /** Another video's extraction is running (one at a time). */
+  extractBusy?: boolean;
 }
 
-export default function VideoEditModal({ video, bookHasPdf, chapters, onClose, onSave, onDelete }: VideoEditModalProps) {
+export default function VideoEditModal({ video, bookHasPdf, chapters, onClose, onSave, onDelete, onExtractAudio, extracting = false, extractBusy = false }: VideoEditModalProps) {
   const [editFilename, setEditFilename] = useState(video.filename.replace(/\.[^/.]+$/, ""));
   const [editTitle, setEditTitle] = useState(video.title || "");
   const [editTrackNumber, setEditTrackNumber] = useState<number | null>(video.trackNumber);
@@ -161,6 +170,20 @@ export default function VideoEditModal({ video, bookHasPdf, chapters, onClose, o
             </div>
             <p className="text-xs text-gray-500 mt-1">Auto-formatted as: [Track#] - [Title].ext</p>
           </div>
+          {(onExtractAudio || extracting) && (
+            <div className="pt-2 border-t border-gray-700 flex items-center justify-between gap-3">
+              <p className="text-xs text-gray-500">
+                Make an audio track from this video&apos;s sound, to play it in the audio player.
+              </p>
+              <button
+                onClick={onExtractAudio}
+                disabled={extracting || extractBusy || isSaving}
+                className="shrink-0 px-3 py-1.5 text-sm rounded bg-gray-700 hover:bg-gray-600 text-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {extracting ? "Extracting…" : "♪ Extract audio"}
+              </button>
+            </div>
+          )}
         </div>
         {confirmingDelete ? (
           <div className="mt-6 border border-red-800 bg-red-950/50 rounded-lg p-4">

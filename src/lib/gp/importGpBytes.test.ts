@@ -41,6 +41,7 @@ describe("importGpBytes", () => {
       barCount: 177,
       jamTrackId: null,
       trackId: null,
+      bookVideoId: null,
     });
   });
 
@@ -60,6 +61,12 @@ describe("importGpBytes", () => {
     const { deps, created } = makeDeps();
     await importGpBytes({ bytes: BYTES, fileName: "song.gp", trackId: "track-1" }, deps);
     expect(created[0]).toMatchObject({ jamTrackId: null, trackId: "track-1" });
+  });
+
+  it("hangs the song off the lesson video it was imported for", async () => {
+    const { deps, created } = makeDeps();
+    await importGpBytes({ bytes: BYTES, fileName: "song.gp", bookVideoId: "video-1" }, deps);
+    expect(created[0]).toMatchObject({ jamTrackId: null, trackId: null, bookVideoId: "video-1" });
   });
 
   it("refuses a file that is not a Guitar Pro file", async () => {

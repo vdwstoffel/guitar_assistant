@@ -9,14 +9,16 @@ the numbers printed on the pages instead; the book's offset (PDF page minus
 printed page) is remembered in page-offsets.json once given with --offset.
 
 Writes into OUT/<book-slug>/ (printed as DIR):
-    tracks.tsv                 every track: id, trackNumber, title, pdfPage, tempo,
+    tracks.tsv                 every lesson track and lesson video: kind (track|video),
+                               id, trackNumber, title, pdfPage, tempo (tracks only),
                                duration (s), markers (name@seconds), existing tabs
     p021-preview.png           whole page, small enough to read in one go
     p021-systems.png           the preview with each detected system boxed S1, S2...
     p021-s1.png ...            each system (notation + TAB + markings) at full
                                resolution, straightened -- transcribe from these
     p021.png                   the full-resolution (straightened) page, for crop.py
-and prints the book, the tracks already mapped to these pages, and the files.
+and prints the book, the tracks and videos already mapped to these pages, and
+the files. A tab can be saved onto either kind (post_tab.py takes both ids).
 """
 
 import argparse
@@ -63,16 +65,35 @@ def find_book(con, query):
 
 
 def load_tracks(con, book_id):
+    """The book's lesson tracks and lesson videos, in book order. Both can hold
+    tabs; a video has no tempo column, and its duration may be unknown."""
     tracks = con.execute(
         """select t.id, t.title, t.pdfPage, t.tempo, t.trackNumber, t.duration,
                   (select group_concat(tt.name, ' | ') from TrackTab tt where tt.trackId = t.id),
                   (select group_concat(m.name || '@' || round(m.timestamp, 1), '  ')
-                     from (select * from Marker where trackId = t.id order by timestamp) m)
-           from Track t where t.bookId = ? order by t.trackNumber, t.sortOrder""",
+                     from (select * from Marker where trackId = t.id order by timestamp) m),
+                  t.sortOrder
+           from Track t where t.bookId = ?""",
         (book_id,),
     ).fetchall()
-    return [dict(id=r[0], title=r[1], page=r[2], tempo=r[3], num=r[4], dur=r[5],
-                 tabs=r[6] or "", markers=r[7] or "") for r in tracks]
+    videos = con.execute(
+        """select v.id, coalesce(v.title, v.filename), v.pdfPage, null,
+                  coalesce(v.trackNumber, v.sortOrder + 1), v.duration,
+                  (select group_concat(tt.name, ' | ') from TrackTab tt where tt.bookVideoId = v.id),
+                  (select group_concat(m.name || '@' || round(m.timestamp, 1), '  ')
+                     from (select * from BookVideoMarker where bookVideoId = v.id order by timestamp) m),
+                  v.sortOrder
+           from BookVideo v where v.bookId = ?""",
+        (book_id,),
+    ).fetchall()
+    rows = [dict(kind=kind, id=r[0], title=r[1], page=r[2], tempo=r[3], num=r[4], dur=r[5],
+                 tabs=r[6] or "", markers=r[7] or "", order=r[8])
+            for kind, rs in (("track", tracks), ("video", videos)) for r in rs]
+    return sorted(rows, key=lambda t: (t["num"], t["order"], t["kind"]))
+
+
+def fmt_dur(d, spec):
+    return "" if d is None else format(d, spec)
 
 
 def parse_pages(spec):
@@ -337,15 +358,17 @@ def main():
     out = Path(a.out) / norm(book).replace(" ", "-")
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "tracks.tsv", "w") as f:
-        f.write("id\ttrackNumber\ttitle\tpdfPage\ttempo\tduration\tmarkers\ttabs\n")
+        f.write("kind\tid\ttrackNumber\ttitle\tpdfPage\ttempo\tduration\tmarkers\ttabs\n")
         for t in tracks:
-            f.write(f"{t['id']}\t{t['num']}\t{t['title']}\t{t['page'] or ''}\t{t['tempo'] or ''}\t"
-                    f"{t['dur']:.1f}\t{t['markers']}\t{t['tabs']}\n")
+            f.write(f"{t['kind']}\t{t['id']}\t{t['num']}\t{t['title']}\t{t['page'] or ''}\t{t['tempo'] or ''}\t"
+                    f"{fmt_dur(t['dur'], '.1f')}\t{t['markers']}\t{t['tabs']}\n")
 
     mapped = sum(1 for t in tracks if t["page"])
     print(f"BOOK   {book} ({author})  id={book_id}")
     print(f"PDF    {pdf}  ({page_count} pages)")
-    print(f"TRACKS {len(tracks)} ({mapped} mapped to a page) -> {out / 'tracks.tsv'}")
+    kinds = ", ".join(f"{sum(t['kind'] == k for t in tracks)} {k}s" for k in ("track", "video")
+                      if any(t["kind"] == k for t in tracks)) or "none"
+    print(f"TRACKS {kinds} ({mapped} mapped to a page) -> {out / 'tracks.tsv'}")
     print(f"DIR    {out}")
     if a.printed:
         print(f"PAGES  printed {a.pages} = PDF {', '.join(map(str, pages))} (offset {offset:+d})")
@@ -359,13 +382,14 @@ def main():
         last = max(t["page"] for t in before)
         on_pages = [t for t in before if t["page"] == last] + on_pages
     if on_pages:
-        print("\nTracks mapped to these pages (the first may only start before them):")
+        print("\nTracks and videos mapped to these pages (the first may only start before them):")
         for t in on_pages:
             tabs = f"  tabs: {t['tabs']}" if t["tabs"] else ""
             marks = f"  markers: {t['markers']}" if t["markers"] else ""
-            print(f"  p{t['page']:<4} #{t['num']:<4} {t['title']}  ({t['dur']:.0f} s)  id={t['id']}{tabs}{marks}")
+            dur = f"  ({fmt_dur(t['dur'], '.0f')} s)" if t["dur"] is not None else ""
+            print(f"  p{t['page']:<4} {t['kind']:<5} #{t['num']:<4} {t['title']}{dur}  id={t['id']}{tabs}{marks}")
     else:
-        print("\nNo tracks mapped to these pages: match the labels printed on the page"
+        print("\nNo tracks or videos mapped to these pages: match the labels printed on the page"
               " against tracks.tsv.")
 
     for p in pages:

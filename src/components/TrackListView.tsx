@@ -3,6 +3,8 @@
 import { useState, useMemo, memo, useEffect } from "react";
 import { AuthorSummary, Book, Track, BookVideo, Chapter } from "@/types";
 import ChapterSection from "./ChapterSection";
+import VideoRowTabs from "./VideoRowTabs";
+import type { TrackTabRow } from "@/lib/gp/trackTabRows";
 import InProgressIndicator from "./InProgressIndicator";
 import { formatDuration, formatBookContents } from "@/lib/formatting";
 import BookEditModal from "./modals/BookEditModal";
@@ -85,6 +87,10 @@ interface TrackListViewProps {
   onLibraryRefresh?: () => Promise<void>;
   onExtractAudio?: (video: BookVideo) => void;
   extractingVideoId?: string | null;
+  /** A lesson video's tabs, both kinds, for its row's ♫ menu. */
+  videoTabRows?: (video: BookVideo) => TrackTabRow[];
+  /** Open a video's Guitar Tabs list (rowId null), or one tab in the practice dock. */
+  onVideoTabs?: (video: BookVideo, rowId: string | null) => void;
 }
 
 export default memo(function TrackListView({
@@ -125,6 +131,8 @@ export default memo(function TrackListView({
   onLibraryRefresh,
   onExtractAudio,
   extractingVideoId,
+  videoTabRows,
+  onVideoTabs,
 }: TrackListViewProps) {
   const [editingBook, setEditingBook] = useState(false);
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
@@ -476,6 +484,13 @@ export default memo(function TrackListView({
           onDelete={onVideoDelete ? async (videoId) => {
             await onVideoDelete(book.id, videoId);
           } : undefined}
+          // Live map, not the dialog's snapshot: it hides the button as soon
+          // as the extracted track shows up in the book.
+          onExtractAudio={onExtractAudio && !trackByExtractedId.has(editingVideo.id)
+            ? () => onExtractAudio(editingVideo)
+            : undefined}
+          extracting={extractingVideoId === editingVideo.id}
+          extractBusy={!!extractingVideoId && extractingVideoId !== editingVideo.id}
         />
       )}
 
@@ -643,6 +658,9 @@ export default memo(function TrackListView({
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-2">
             {book.pdfPath ? (
               <>
+                {/* Books with videos switch with the Book | Video tabs over
+                    the book pane instead. */}
+                {allBookVideos.length === 0 && (
                 <button
                   onClick={() => {
                     if (selectedVideo) {
@@ -664,6 +682,7 @@ export default memo(function TrackListView({
                   </svg>
                   {showVideo ? "View PDF" : (selectedVideo ? "View Video" : "View PDF")}
                 </button>
+                )}
                 {(onPdfConvert || onPdfDelete) && (
                   <div className="relative">
                     <button
@@ -899,8 +918,8 @@ export default memo(function TrackListView({
                 onShowPdf={onShowPdf}
                 onToggleVideo={onToggleVideo}
                 showVideo={showVideo}
-                onExtractAudio={onExtractAudio}
-                extractingVideoId={extractingVideoId}
+                videoTabRows={videoTabRows}
+                onVideoTabs={onVideoTabs}
                 onAssignToChapter={handleAssignToChapter}
               />
             ))}
@@ -1241,28 +1260,10 @@ export default memo(function TrackListView({
                         </button>
                       )}
 
-                      {/* Extract audio from video (hidden if already linked) */}
-                      {onExtractAudio && !trackByExtractedId.has(video.id) && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onExtractAudio(video);
-                          }}
-                          disabled={!!extractingVideoId}
-                          className="p-1 text-gray-400 hover:text-green-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 disabled:opacity-50"
-                          title="Extract audio from video"
-                        >
-                          {extractingVideoId === video.id ? (
-                            <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                            </svg>
-                          ) : (
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
-                            </svg>
-                          )}
-                        </button>
+                      {/* Its tabs, here rather than in the player: reachable while the
+                          book's PDF is open. (Extract audio moved to Edit video info.) */}
+                      {onVideoTabs && videoTabRows && (
+                        <VideoRowTabs video={video} rows={videoTabRows(video)} onOpen={onVideoTabs} />
                       )}
 
                       {/* Camera icon - play video */}
@@ -1303,6 +1304,14 @@ export default memo(function TrackListView({
                         </button>
                       )}
                     </div>
+
+                    {/* Practice speed, as on track rows; click to clear */}
+                    <InProgressIndicator
+                      trackId={video.id}
+                      completed={video.completed}
+                      playbackSpeed={video.playbackSpeed}
+                      videoBookId={book.id}
+                    />
 
                     {/* In progress circle */}
                     <button

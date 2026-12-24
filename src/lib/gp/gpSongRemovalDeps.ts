@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import type { GpSongRemovalDeps } from "./deleteGpSongs";
 
 /**
- * The real database and the real disk, for `deleteGpSongsForTracks`.
+ * The real database and the real disk, for `deleteGpSongsFor`.
  *
  * Its own module rather than living beside that function: importing the
  * Prisma client constructs it eagerly, and the generated client targets
@@ -14,9 +14,9 @@ import type { GpSongRemovalDeps } from "./deleteGpSongs";
  */
 export function prismaGpSongRemovalDeps(musicDir: string): GpSongRemovalDeps {
   return {
-    find: (trackIds) =>
+    find: ({ trackIds, bookVideoIds }) =>
       prisma.gpSong.findMany({
-        where: { trackId: { in: trackIds } },
+        where: { OR: [{ trackId: { in: trackIds } }, { bookVideoId: { in: bookVideoIds } }] },
         select: { id: true, filePath: true },
       }),
     remove: async (ids) => {

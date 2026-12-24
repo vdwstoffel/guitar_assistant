@@ -41,6 +41,8 @@ export function practiceTabRefs(
 export interface PracticeTabSource {
   trackId: string | null;
   jamTrackId: string | null;
+  /** A lesson video's tabs open into that video's Guitar Tabs list. */
+  bookVideoId: string | null;
   title: string;
   bookName: string | null;
   authorId: string | null;
@@ -54,6 +56,7 @@ export interface PracticeTabRow extends PracticeTabRef {
   bookName: string | null;
   trackId: string | null;
   jamTrackId: string | null;
+  bookVideoId: string | null;
   authorId: string | null;
   bookId: string | null;
   lastPracticed: string | null;
@@ -66,6 +69,7 @@ export function practiceTabRow(song: PracticeTabSource, tab: PracticeTabRef): Pr
     bookName: song.bookName,
     trackId: song.trackId,
     jamTrackId: song.jamTrackId,
+    bookVideoId: song.bookVideoId,
     authorId: song.authorId,
     bookId: song.bookId,
     lastPracticed: song.lastPracticed,

@@ -55,6 +55,7 @@ export async function GET(
                 include: {
                   extractedTrack: { select: { id: true } },
                   markers: { orderBy: { timestamp: "asc" } },
+                  tabs: { orderBy: { sortOrder: "asc" } },
                 },
               },
             },
@@ -65,6 +66,7 @@ export async function GET(
             include: {
               extractedTrack: { select: { id: true } },
               markers: { orderBy: { timestamp: "asc" } },
+              tabs: { orderBy: { sortOrder: "asc" } },
             },
           },
         },

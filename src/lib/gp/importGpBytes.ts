@@ -17,6 +17,7 @@ export interface GpSongRow {
   barCount: number;
   jamTrackId: string | null;
   trackId: string | null;
+  bookVideoId: string | null;
 }
 
 /**
@@ -40,6 +41,7 @@ export interface GpImportRequest {
   fileName: string;
   jamTrackId?: string | null;
   trackId?: string | null;
+  bookVideoId?: string | null;
 }
 
 function sanitizeName(name: string): string {
@@ -61,7 +63,7 @@ export async function importGpBytes(
   request: GpImportRequest,
   deps: GpImportDeps,
 ): Promise<UploadResult> {
-  const { bytes, fileName, jamTrackId = null, trackId = null } = request;
+  const { bytes, fileName, jamTrackId = null, trackId = null, bookVideoId = null } = request;
 
   if (!isGpFile(fileName)) {
     return {
@@ -100,6 +102,7 @@ export async function importGpBytes(
       barCount: meta.barCount,
       jamTrackId,
       trackId,
+      bookVideoId,
     });
 
     return { name: fileName, success: true };

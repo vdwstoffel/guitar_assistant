@@ -5,7 +5,7 @@ import type { GpSong, TrackTab } from "@/types";
 function tab(over: Partial<TrackTab> = {}): TrackTab {
   return {
     id: "tab-1", name: "Scored", alphatex: null, tempo: 120,
-    playbackSpeed: null, sortOrder: 0, trackId: "track-1", ...over,
+    playbackSpeed: null, sortOrder: 0, trackId: "track-1", bookVideoId: null, ...over,
   };
 }
 
@@ -15,7 +15,7 @@ function song(over: Partial<GpSong> = {}): GpSong {
     tempo: 150, trackNames: ["Lead"], trackMix: [{ level: 1, muted: false, soloed: false }],
     barCount: 351, favorite: false,
     completed: false, inProgress: false, lastPlayedAt: null, completedAt: null,
-    playbackSpeed: null, lastTrackIndex: 0, jamTrackId: null, trackId: "track-1",
+    playbackSpeed: null, lastTrackIndex: 0, jamTrackId: null, trackId: "track-1", bookVideoId: null,
     sections: [], createdAt: "2026-10-04T10:00:00.000Z", ...over,
   };
 }

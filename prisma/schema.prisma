@@ -105,10 +105,16 @@ model TrackTab {
   /// JamTrack, BookVideo and Video.
   playbackSpeed Int?
   sortOrder     Int     @default(0)
-  trackId       String
-  track     Track   @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  /// Belongs to exactly one lesson track or one lesson video, never both
+  /// and never neither. SQLite cannot express that, so the routes enforce it
+  /// (lib/tabOwner.ts).
+  trackId       String?
+  track         Track?     @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  bookVideoId   String?
+  bookVideo     BookVideo? @relation(fields: [bookVideoId], references: [id], onDelete: Cascade)
 
   @@index([trackId])
+  @@index([bookVideoId])
 }
 
 model BookVideo {
@@ -127,12 +133,18 @@ model BookVideo {
   notes            String?
   volume           Int?
   playbackSpeed    Int?
+  /// When on, playbackSpeed follows the slowest of this video's tabs (TrackTab
+  /// and GpSong), capped at 100% — see lib/speedLink.ts. Any manual speed
+  /// change turns it off. Same rule as Track.linkSpeedToTabs.
+  linkSpeedToTabs  Boolean           @default(false)
   bookId           String
   chapterId        String?
   book             Book              @relation(fields: [bookId], references: [id], onDelete: Cascade)
   chapter          Chapter?          @relation(fields: [chapterId], references: [id], onDelete: SetNull)
   extractedTrack   Track?            @relation("ExtractedAudio")
   markers          BookVideoMarker[]
+  tabs             TrackTab[]
+  gpTabs           GpSong[]
   createdAt   DateTime @default(now())
 
   @@index([bookId])
@@ -339,9 +351,10 @@ model GpSong {
   jamTrack   JamTrack? @relation(fields: [jamTrackId], references: [id], onDelete: SetNull)
 
   /// When set, this tab is one of a lesson track's tabs, alongside any
-  /// AlphaTex ones. Mutually exclusive with jamTrackId — a file belongs to
-  /// one jam track or one exercise, never both. SQLite cannot express that,
-  /// so the upload and PATCH routes enforce it (see lib/gp/parentLink.ts).
+  /// AlphaTex ones. A file has at most one of jamTrackId / trackId /
+  /// bookVideoId: it belongs to one jam track, one exercise or one lesson
+  /// video, never two. SQLite cannot express that, so the upload and PATCH
+  /// routes enforce it (see lib/gp/parentLink.ts).
   ///
   /// Cascade, unlike jamTrackId's SetNull: an import on a lesson track is
   /// one of that track's tabs and dies with it, the way TrackTab does,
@@ -349,11 +362,17 @@ model GpSong {
   trackId String?
   track   Track?  @relation(fields: [trackId], references: [id], onDelete: Cascade)
 
+  /// When set, this tab is one of a lesson video's tabs. Cascade for the
+  /// same reason as trackId.
+  bookVideoId String?
+  bookVideo   BookVideo? @relation(fields: [bookVideoId], references: [id], onDelete: Cascade)
+
   sections  GpSongSection[]
   createdAt DateTime @default(now())
 
   @@index([jamTrackId])
   @@index([trackId])
+  @@index([bookVideoId])
 }
 
 model GpSongSection {

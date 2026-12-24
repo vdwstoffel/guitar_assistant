@@ -83,6 +83,8 @@ export async function GET() {
             bookId: true,
             lastPlayedAt: true,
             book: { select: { name: true, authorId: true } },
+            tabs: { select: SCORED_TAB_FIELDS },
+            gpTabs: { select: GP_TAB_FIELDS },
           },
         }),
         prisma.video.findMany({
@@ -136,7 +138,7 @@ export async function GET() {
         title: bv.title ?? bv.filename, bookName: bv.book.name, authorId: bv.book.authorId, bookId: bv.bookId,
         lastPracticed: bv.lastPlayedAt?.toISOString() ?? null,
         isRevisit: false,
-        tabs: [],
+        tabs: practiceTabRefs(bv.tabs, bv.gpTabs),
       })),
       ...videos.map((v) => ({
         trackId: null, jamTrackId: null, bookVideoId: null, videoId: v.id,

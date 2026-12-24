@@ -7,7 +7,11 @@ import { usePracticeSessionTracker } from "@/hooks/usePracticeSessionTracker";
 import { routeMediaElementToSink, subscribeToAudioSinkChanges } from "@/lib/audioSink";
 import { DEFAULT_VOLUME, storedToElementVolume, elementToStoredVolume } from "@/lib/video/volume";
 import { clampPlaybackSpeed, speedToRate } from "@/lib/playbackSpeed";
+import { announceSpeedUnlinked } from "@/lib/speedLink";
+import { globalShortcutsClaimed } from "@/lib/globalShortcuts";
+import type { TrackTabRow } from "@/lib/gp/trackTabRows";
 import PlaybackSpeedControl from "./PlaybackSpeedControl";
+import TabsHoverMenu from "./TabsHoverMenu";
 import VideoMarkersBar from "./VideoMarkersBar";
 
 interface VideoPlayerProps {
@@ -19,7 +23,15 @@ interface VideoPlayerProps {
   onClearMarkers?: () => void;
   onVolumeChange?: (volume: number) => void;
   onPlaybackSpeedChange?: (speed: number) => void;
+  /** This video's tabs, scored and imported, for the ♫ menu. */
+  tabRows?: TrackTabRow[];
+  /** Open the video's Guitar Tabs list. No ♫ button without it. */
+  onTabs?: () => void;
+  /** Open one tab straight in the practice dock. */
+  onTabOpen?: (rowId: string) => void;
 }
+
+const NO_TAB_ROWS: TrackTabRow[] = [];
 
 export default function VideoPlayer({
   video,
@@ -30,6 +42,9 @@ export default function VideoPlayer({
   onClearMarkers,
   onVolumeChange,
   onPlaybackSpeedChange,
+  tabRows = NO_TAB_ROWS,
+  onTabs,
+  onTabOpen,
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const { onPlay, onPause, onFinish } = usePracticeSessionTracker(video);
@@ -52,6 +67,23 @@ export default function VideoPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video?.id]);
 
+  // A linked video follows its slowest tab: the Guitar Tabs list pushes the
+  // new speed here (by id, like BottomPlayer). The server already stored it,
+  // so this only applies it — no save, and it does not unlink.
+  const videoId = video?.id;
+  useEffect(() => {
+    if (!videoId) return;
+    const onSpeed = (event: Event) => {
+      const { trackId, speed } = (event as CustomEvent<{ trackId: string; speed: number }>).detail;
+      if (trackId !== videoId) return;
+      const clamped = clampPlaybackSpeed(speed);
+      setPlaybackSpeed(clamped);
+      if (videoRef.current) videoRef.current.playbackRate = speedToRate(clamped);
+    };
+    window.addEventListener("playbackSpeedChange", onSpeed);
+    return () => window.removeEventListener("playbackSpeedChange", onSpeed);
+  }, [videoId]);
+
   useEffect(() => {
     void routeMediaElementToSink(videoRef.current);
     return subscribeToAudioSinkChanges(() => {
@@ -64,6 +96,9 @@ export default function VideoPlayer({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      // A tab open over the page (its practice dock) owns the keys; see
+      // lib/globalShortcuts. Otherwise Space would play the tab AND the video.
+      if (globalShortcutsClaimed()) return;
       if (!videoRef.current) return;
       if (e.code === "Space") {
         e.preventDefault();
@@ -104,7 +139,14 @@ export default function VideoPlayer({
     if (videoRef.current) videoRef.current.playbackRate = speedToRate(clamped);
     if (!video) return;
 
+    // Setting the speed by hand breaks "link speed to tabs"; the save below
+    // unlinks on the server too.
+    if (video.linkSpeedToTabs) announceSpeedUnlinked(video.id);
     onPlaybackSpeedChange?.(clamped);
+    // For the list's speed pill, as BottomPlayer does.
+    window.dispatchEvent(new CustomEvent("playbackSpeedChange", {
+      detail: { trackId: video.id, speed: clamped },
+    }));
 
     const { bookId, id: videoId } = video;
     if (saveSpeedTimeoutRef.current) clearTimeout(saveSpeedTimeoutRef.current);
@@ -179,7 +221,9 @@ export default function VideoPlayer({
           ref={videoRef}
           className="max-w-full max-h-full"
           controls
-          controlsList="nodownload"
+          // No browser speed menu: it would change the speed behind the app's
+          // back — unsaved, and without breaking a link to the tabs.
+          controlsList="nodownload noplaybackrate"
           onPlay={onPlay}
           onPause={onPause}
           onEnded={onFinish}
@@ -203,6 +247,23 @@ export default function VideoPlayer({
         <div className="flex items-center gap-2 shrink-0">
           <span className="text-xs text-gray-400">Speed</span>
           <PlaybackSpeedControl speed={playbackSpeed} onChange={handlePlaybackSpeed} />
+          {video.linkSpeedToTabs && (
+            <span
+              title="Speed follows your slowest tab — change it to unlink"
+              aria-label="Speed linked to tabs"
+              className="text-sm cursor-default select-none"
+            >
+              🔗
+            </span>
+          )}
+          {onTabs && (
+            <TabsHoverMenu
+              rows={tabRows}
+              trackId={video.id}
+              onOpenList={onTabs}
+              onOpenTab={onTabOpen ?? (() => onTabs())}
+            />
+          )}
         </div>
       </div>
       {onAddMarker && onRenameMarker && onDeleteMarker && onClearMarkers && (

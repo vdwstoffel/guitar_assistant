@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { deleteGpSongsForTracks, type GpSongRemovalDeps } from "./deleteGpSongs";
+import { deleteGpSongsFor, type GpSongRemovalDeps } from "./deleteGpSongs";
 
 function fakeDeps(
   songs: { id: string; filePath: string }[],
@@ -21,13 +21,13 @@ function fakeDeps(
   };
 }
 
-describe("deleteGpSongsForTracks", () => {
+describe("deleteGpSongsFor", () => {
   it("removes the rows and unlinks the files", async () => {
     const deps = fakeDeps([
       { id: "gp-1", filePath: "GpSongs/a.gp5" },
       { id: "gp-2", filePath: "GpSongs/b.gp5" },
     ]);
-    const count = await deleteGpSongsForTracks(["track-1"], deps);
+    const count = await deleteGpSongsFor({ trackIds: ["track-1"] }, deps);
     expect(count).toBe(2);
     expect(deps.removed).toEqual([["gp-1", "gp-2"]]);
     expect(deps.unlinked).toEqual(["GpSongs/a.gp5", "GpSongs/b.gp5"]);
@@ -42,20 +42,20 @@ describe("deleteGpSongsForTracks", () => {
         throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
       }),
     });
-    await expect(deleteGpSongsForTracks(["track-1"], deps)).resolves.toBe(1);
+    await expect(deleteGpSongsFor({ trackIds: ["track-1"] }, deps)).resolves.toBe(1);
     expect(deps.removed).toEqual([["gp-1"]]);
   });
 
   it("does nothing for a track with no imports", async () => {
     const deps = fakeDeps([]);
-    expect(await deleteGpSongsForTracks(["track-1"], deps)).toBe(0);
+    expect(await deleteGpSongsFor({ trackIds: ["track-1"] }, deps)).toBe(0);
     expect(deps.remove).not.toHaveBeenCalled();
     expect(deps.unlink).not.toHaveBeenCalled();
   });
 
   it("does not even look when given no tracks", async () => {
     const deps = fakeDeps([{ id: "gp-1", filePath: "GpSongs/a.gp5" }]);
-    expect(await deleteGpSongsForTracks([], deps)).toBe(0);
+    expect(await deleteGpSongsFor({ trackIds: [] }, deps)).toBe(0);
     expect(deps.find).not.toHaveBeenCalled();
   });
 
@@ -72,7 +72,21 @@ describe("deleteGpSongsForTracks", () => {
         order.push("unlink");
       }),
     });
-    await deleteGpSongsForTracks(["track-1"], deps);
+    await deleteGpSongsFor({ trackIds: ["track-1"] }, deps);
     expect(order).toEqual(["remove", "unlink"]);
+  });
+
+  it("removes a video's imports", async () => {
+    const deps = fakeDeps([{ id: "gp-9", filePath: "GpSongs/v.gp5" }]);
+    expect(await deleteGpSongsFor({ bookVideoIds: ["video-1"] }, deps)).toBe(1);
+    expect(deps.find).toHaveBeenCalledWith({ trackIds: [], bookVideoIds: ["video-1"] });
+    expect(deps.removed).toEqual([["gp-9"]]);
+    expect(deps.unlinked).toEqual(["GpSongs/v.gp5"]);
+  });
+
+  it("does nothing for no owners", async () => {
+    const deps = fakeDeps([{ id: "gp-1", filePath: "GpSongs/a.gp5" }]);
+    expect(await deleteGpSongsFor({}, deps)).toBe(0);
+    expect(deps.find).not.toHaveBeenCalled();
   });
 });

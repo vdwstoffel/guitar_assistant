@@ -5,7 +5,7 @@ import * as fs from "fs";
 import * as fsp from "fs/promises";
 import NodeID3 from "node-id3";
 import { WaveFile } from "wavefile";
-import { deleteGpSongsForTracks } from "@/lib/gp/deleteGpSongs";
+import { deleteGpSongsFor } from "@/lib/gp/deleteGpSongs";
 import { prismaGpSongRemovalDeps } from "@/lib/gp/gpSongRemovalDeps";
 import { File as TagFile } from "node-taglib-sharp";
 
@@ -145,10 +145,14 @@ export async function DELETE(
     }
 
     // Before the cascade, for the same reason the library scan does it: the
-    // cascade Book -> Track -> GpSong takes the rows but cannot unlink the
-    // .gp files, and nothing in the UI could ever reach them afterwards.
-    await deleteGpSongsForTracks(
-      book.tracks.map((t: { id: string }) => t.id),
+    // cascade Book -> Track/BookVideo -> GpSong takes the rows but cannot
+    // unlink the .gp files, and nothing in the UI could ever reach them
+    // afterwards. `book.videos` is every video of the book, chapters too.
+    await deleteGpSongsFor(
+      {
+        trackIds: book.tracks.map((t: { id: string }) => t.id),
+        bookVideoIds: book.videos.map((v: { id: string }) => v.id),
+      },
       prismaGpSongRemovalDeps(musicPath),
     );
 

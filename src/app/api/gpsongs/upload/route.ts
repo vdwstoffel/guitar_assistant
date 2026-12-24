@@ -3,18 +3,19 @@ import { validateGpParent } from "@/lib/gp/parentLink";
 import { importGpBytes } from "@/lib/gp/importGpBytes";
 import { gpImportDeps } from "@/lib/gp/gpImportDeps";
 import type { UploadResult } from "@/lib/gp/uploadErrors";
-import { syncLinkedTrackSpeed } from "@/lib/speedLinkSync";
+import { syncLinkedSpeed } from "@/lib/speedLinkSync";
 
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
     const files = formData.getAll("files") as File[];
     // Set when the import is "Add tab" on an existing jam track, or an
-    // import onto a lesson track from that track's tabs list, so the link is
-    // made at creation rather than by a second round trip.
+    // import onto a lesson track or lesson video from its tabs list, so the
+    // link is made at creation rather than by a second round trip.
     const jamTrackId = (formData.get("jamTrackId") as string | null) || null;
     const trackId = (formData.get("trackId") as string | null) || null;
-    const parentError = validateGpParent({ jamTrackId, trackId });
+    const bookVideoId = (formData.get("bookVideoId") as string | null) || null;
+    const parentError = validateGpParent({ jamTrackId, trackId, bookVideoId });
     if (parentError) {
       return NextResponse.json({ error: parentError }, { status: 400 });
     }
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
     for (const file of files) {
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
-        results.push(await importGpBytes({ bytes, fileName: file.name, jamTrackId, trackId }, deps));
+        results.push(await importGpBytes({ bytes, fileName: file.name, jamTrackId, trackId, bookVideoId }, deps));
       } catch (err) {
         results.push({
           name: file.name,
@@ -41,8 +42,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Imports start at normal speed; this only matters to a linked lesson
-    // track that had no tabs left to follow.
-    await syncLinkedTrackSpeed(trackId);
+    // track or video that had no tabs left to follow.
+    await syncLinkedSpeed({ trackId, bookVideoId });
 
     return NextResponse.json({ results });
   } catch (err) {

@@ -30,15 +30,28 @@ describe("practiceTabRow", () => {
   it("copies the song onto the tab, so the tab opens into it", () => {
     const row = practiceTabRow(
       {
-        trackId: null, jamTrackId: "j", title: "Paranoid", bookName: null,
+        trackId: null, jamTrackId: "j", bookVideoId: null, title: "Paranoid", bookName: null,
         authorId: null, bookId: null, lastPracticed: "2026-12-10T00:00:00.000Z",
       },
       tab("g", 85),
     );
     expect(row).toEqual({
       id: "g", name: "g", speed: 85, kind: "alphatex",
-      songTitle: "Paranoid", bookName: null, trackId: null, jamTrackId: "j",
+      songTitle: "Paranoid", bookName: null, trackId: null, jamTrackId: "j", bookVideoId: null,
       authorId: null, bookId: null, lastPracticed: "2026-12-10T00:00:00.000Z",
     });
+  });
+
+  it("carries the lesson video a tab opens into", () => {
+    const row = practiceTabRow(
+      {
+        trackId: null, jamTrackId: null, bookVideoId: "v", title: "12 Bar Blues", bookName: "Progressive",
+        authorId: "a", bookId: "b", lastPracticed: null,
+      },
+      tab("t", 70),
+    );
+    expect(row.bookVideoId).toBe("v");
+    expect(row.trackId).toBeNull();
+    expect(row.bookId).toBe("b");
   });
 });

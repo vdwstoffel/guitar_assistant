@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { syncLinkedTrackSpeed } from "@/lib/speedLinkSync";
+import { syncLinkedSpeed } from "@/lib/speedLinkSync";
 
 interface UpdateTempoBody {
   tempo?: number | null;
@@ -84,13 +84,13 @@ export async function PATCH(
     } else if (playbackSpeed !== undefined) {
       // A speed sent here is the user setting it by hand (the player's
       // control, or clearing the in-progress pill), which breaks the link to
-      // the tabs. The link's own writes go through syncLinkedTrackSpeed.
+      // the tabs. The link's own writes go through syncLinkedSpeed.
       updateData.linkSpeedToTabs = false;
     }
 
     await prisma.track.update({ where: { id }, data: updateData });
     // Turning the link on snaps straight to the slowest tab.
-    if (linkSpeedToTabs === true) await syncLinkedTrackSpeed(id);
+    if (linkSpeedToTabs === true) await syncLinkedSpeed({ trackId: id });
 
     const updatedTrack = await prisma.track.findUniqueOrThrow({
       where: { id },

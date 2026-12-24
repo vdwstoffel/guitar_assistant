@@ -5,7 +5,7 @@ import * as path from "path";
 import * as mm from "music-metadata";
 import NodeID3 from "node-id3";
 import { File as TagFile } from "node-taglib-sharp";
-import { deleteGpSongsForTracks } from "@/lib/gp/deleteGpSongs";
+import { deleteGpSongsFor } from "@/lib/gp/deleteGpSongs";
 import { prismaGpSongRemovalDeps } from "@/lib/gp/gpSongRemovalDeps";
 import { JAM_TRACKS_FOLDER, isAuthorFolder } from "@/lib/musicFolders";
 import ffmpeg from "fluent-ffmpeg";
@@ -565,7 +565,7 @@ export async function POST() {
       // Before the tracks, not after: GpSong.trackId cascades, so deleting
       // the tracks first would take the rows and strand their .gp files in
       // music/GpSongs/, unreachable from the UI and never cleaned up.
-      await deleteGpSongsForTracks(doomed, prismaGpSongRemovalDeps(musicPath));
+      await deleteGpSongsFor({ trackIds: doomed }, prismaGpSongRemovalDeps(musicPath));
       await prisma.track.deleteMany({ where: { id: { in: doomed } } });
     }
 
@@ -584,6 +584,12 @@ export async function POST() {
     }
 
     if (videosToDelete.length > 0) {
+      // Before the videos, as for tracks above: the cascade would take the
+      // imports' rows but strand their .gp files.
+      await deleteGpSongsFor(
+        { bookVideoIds: videosToDelete.map((v) => v.id) },
+        prismaGpSongRemovalDeps(musicPath),
+      );
       await prisma.bookVideo.deleteMany({
         where: { id: { in: videosToDelete.map((v) => v.id) } },
       });

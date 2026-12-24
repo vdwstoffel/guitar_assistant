@@ -12,7 +12,9 @@ export interface TrackTab {
   /** Practice playback speed as a whole percentage (10-200); null = never set. */
   playbackSpeed: number | null;
   sortOrder: number;
-  trackId: string;
+  /** Exactly one of these is set: the lesson track or lesson video it belongs to. */
+  trackId: string | null;
+  bookVideoId: string | null;
 }
 
 export interface Marker {
@@ -144,6 +146,10 @@ export interface BookVideo {
   createdAt: string;
   extractedTrackId: string | null;
   markers?: BookVideoMarker[];
+  /** Tabs scored in the canvas editor; imports are GpSongs with bookVideoId. */
+  tabs?: TrackTab[];
+  /** "Link speed to tabs", as on Track — see lib/speedLink.ts. */
+  linkSpeedToTabs?: boolean;
 }
 
 export interface BookVideoMarker {
@@ -211,6 +217,8 @@ export interface GpSong {
   jamTrackId: string | null;
   /** The lesson track this tab belongs to; null means it is not on one. */
   trackId: string | null;
+  /** The lesson video this tab belongs to; null means it is not on one. */
+  bookVideoId: string | null;
   sections: GpSongSection[];
   createdAt: string;
 }

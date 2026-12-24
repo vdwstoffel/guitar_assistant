@@ -8,11 +8,15 @@ const InProgressIndicator = memo(function InProgressIndicator({
   completed,
   playbackSpeed: initialSpeed,
   isJamTrack = false,
+  videoBookId,
 }: {
+  /** The item's id: a lesson track, a jam track, or (with videoBookId) a lesson video. */
   trackId: string;
   completed: boolean;
   playbackSpeed?: number | null;
   isJamTrack?: boolean;
+  /** Set for a lesson video: its book, which its routes are under. */
+  videoBookId?: string;
 }) {
   const [speed, setSpeed] = useState<number | null>(initialSpeed ?? null);
 
@@ -39,16 +43,19 @@ const InProgressIndicator = memo(function InProgressIndicator({
     e.stopPropagation();
     setSpeed(null);
     // Clear playback speed in DB
-    const url = isJamTrack
-      ? `/api/jamtracks/${trackId}`
-      : `/api/tracks/${trackId}/tempo`;
+    const url = videoBookId
+      ? `/api/books/${videoBookId}/videos/${trackId}`
+      : isJamTrack
+        ? `/api/jamtracks/${trackId}`
+        : `/api/tracks/${trackId}/tempo`;
     fetch(url, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ playbackSpeed: null }),
     }).catch(err => console.error("Failed to clear playback speed:", err));
     // Clearing the speed is setting it by hand, so it breaks a lesson
-    // track's link to its tabs (the PATCH above unlinks on the server).
+    // track's or video's link to its tabs (the PATCH above unlinks on the
+    // server).
     if (!isJamTrack) announceSpeedUnlinked(trackId);
     // Notify BottomPlayer if it's playing this track
     window.dispatchEvent(new CustomEvent('playbackSpeedChange', {

@@ -1,12 +1,14 @@
 ---
 name: book-tabs
-description: Use when the user wants guitar tabs made from one of their method books in the guitar assistant app - names a book and pages ("Legato Guitar Technique Mastery p. 20-22"), an example or figure ("Example 2g", "fig 106"), a track, or pastes a screenshot of tablature to turn into a playable TrackTab. Also /book-tabs <book> <pages>.
+description: Use when the user wants guitar tabs made from one of their method books in the guitar assistant app - names a book and pages ("Legato Guitar Technique Mastery p. 20-22"), an example or figure ("Example 2g", "fig 106"), a track or lesson video, or pastes a screenshot of tablature to turn into a playable tab on a lesson track or lesson video. Also /book-tabs <book> <pages>.
 ---
 
 # Book pages → playable tabs
 
-Turn notation in a book's PDF into AlphaTex tabs on the matching tracks, each
-one checked against the page before it is saved.
+Turn notation in a book's PDF into AlphaTex tabs on the matching lesson tracks
+or lesson videos, each one checked against the page before it is saved. A
+video holds tabs exactly like an audio track (and its speed can follow them);
+"track" below means either unless it says otherwise.
 
 Run every command from the repo root (`$SKILL` is relative to it), and give
 every file you create an **absolute path**.
@@ -35,8 +37,8 @@ pages**: what the app's PDF viewer shows, and what `Track.pdfPage` stores.
   with `--offset`. The offset is saved, so each book needs this only once.
 
 The script prints the book, `DIR`, the page numbers both ways once the offset
-is known, and the tracks already mapped to these pages (with duration and
-markers). For each page it writes into `$DIR`:
+is known, and the tracks and videos already mapped to these pages (with
+duration and markers). For each page it writes into `$DIR`:
 
 | File | Use |
 |---|---|
@@ -44,7 +46,7 @@ markers). For each page it writes into `$DIR`:
 | `pNNN-sK.png` | one system at full resolution, straightened: **transcribe from these** |
 | `pNNN-preview.png` | the page without boxes |
 | `pNNN.png` | full page at full resolution, for `crop.py` |
-| `tracks.tsv` | every track: id, trackNumber, title, pdfPage, tempo, duration, markers (name@seconds), existing tabs |
+| `tracks.tsv` | every track and video: kind (`track`/`video`), id, trackNumber, title, pdfPage, tempo, duration, markers (name@seconds), existing tabs |
 
 Compare the boxes with the page:
 - Boxes around chord or fretboard diagrams are not exercises; skip them.
@@ -57,7 +59,7 @@ Compare the boxes with the page:
 ## 2. Example → track → tab name
 
 For every exercise on the pages, take the book's own label and find its
-track in `tracks.tsv`, in this order:
+track or video in `tracks.tsv`, in this order:
 
 1. **Title matches the label**: "Example 2g" → track "Example 2g". Range
    titles count too: "Audio Examples 10a 10d" holds 10a–10d.
@@ -68,6 +70,9 @@ track in `tracks.tsv`, in this order:
    before it (the script prints both). A track's markers often name its
    figures ("107@33.5").
 4. Still unsure → ask the user. Never guess a track.
+
+In a video-only book (e.g. Progressive Guitar For Beginners), each exercise is
+one short video: match it by title and `pdfPage`, the way rule 3 does.
 
 Tab name = the book's label, short:
 
@@ -100,8 +105,9 @@ Render the previous page too when:
 Use the recording's tempo, so "link speed to tabs" works. In order of
 preference:
 1. a tempo printed on the page (♩ = 120)
-2. the track's `tempo` column in `tracks.tsv`
-3. `python3 $SKILL/scripts/estimate_tempo.py <track id>`:
+2. the track's `tempo` column in `tracks.tsv` (always empty for videos)
+3. `python3 $SKILL/scripts/estimate_tempo.py <track or video id>` (it reads a
+   video's sound straight from the file):
    - **A `count-in at` line is the most reliable answer.** Use it over the
      `tempo ~` line, which syncopated riffs can fool. When the two agree
      within 2 BPM, take the `tempo ~` value: it averages over more notes.
@@ -144,7 +150,7 @@ Do this for each exercise. Files live in `$DIR`.
    - The reference's last section lists differences that are expected.
    - Fix, then repeat steps 2–3 until they match.
 4. **Save**:
-   `python3 $SKILL/scripts/post_tab.py <track id> "<name>" $DIR/<name>.tex --set-page <PDF page>`
+   `python3 $SKILL/scripts/post_tab.py <track or video id> "<name>" $DIR/<name>.tex --set-page <PDF page>`
    - It re-runs the validator, and refuses a failing tab or a duplicate name.
    - `--replace` overwrites a tab on purpose.
    - `--set-page`: give the page where the track's material starts. It only

@@ -2,21 +2,29 @@ import { NextRequest, NextResponse } from "next/server";
 import * as fs from "fs";
 import * as path from "path";
 import { prisma } from "@/lib/prisma";
+import { syncLinkedSpeed } from "@/lib/speedLinkSync";
+import { deleteGpSongsFor } from "@/lib/gp/deleteGpSongs";
+import { prismaGpSongRemovalDeps } from "@/lib/gp/gpSongRemovalDeps";
 
 const MUSIC_DIR = process.env.MUSIC_DIR || "./music";
 
-// PATCH - Update playback settings (volume, playback speed). Kept separate
-// from the `update` PUT route, which requires a filename and renames the file
-// on disk.
+// PATCH - Update playback settings (volume, playback speed, "link speed to
+// tabs") and the PDF page. Kept separate from the `update` PUT route, which
+// requires a filename and renames the file on disk.
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; videoId: string }> }
 ) {
   try {
     const { videoId } = await params;
-    const { volume, playbackSpeed } = await request.json();
+    const { volume, playbackSpeed, linkSpeedToTabs, pdfPage } = await request.json();
 
-    if (volume === undefined && playbackSpeed === undefined) {
+    if (
+      volume === undefined &&
+      playbackSpeed === undefined &&
+      linkSpeedToTabs === undefined &&
+      pdfPage === undefined
+    ) {
       return NextResponse.json(
         { error: "No supported fields to update" },
         { status: 400 }
@@ -41,17 +49,50 @@ export async function PATCH(
       );
     }
 
-    const data: { volume?: number | null; playbackSpeed?: number | null } = {};
+    if (linkSpeedToTabs !== undefined && typeof linkSpeedToTabs !== "boolean") {
+      return NextResponse.json(
+        { error: "linkSpeedToTabs must be true or false" },
+        { status: 400 }
+      );
+    }
+
+    if (
+      pdfPage !== undefined &&
+      pdfPage !== null &&
+      (typeof pdfPage !== "number" || !Number.isInteger(pdfPage) || pdfPage < 1)
+    ) {
+      return NextResponse.json(
+        { error: "pdfPage must be a positive whole number" },
+        { status: 400 }
+      );
+    }
+
+    const data: {
+      volume?: number | null;
+      playbackSpeed?: number | null;
+      linkSpeedToTabs?: boolean;
+      pdfPage?: number | null;
+    } = {};
     if (volume !== undefined) data.volume = volume === null ? null : Math.round(volume);
     if (playbackSpeed !== undefined) {
       data.playbackSpeed = playbackSpeed === null ? null : Math.round(playbackSpeed);
     }
+    if (pdfPage !== undefined) data.pdfPage = pdfPage;
+    if (linkSpeedToTabs !== undefined) {
+      data.linkSpeedToTabs = linkSpeedToTabs;
+    } else if (playbackSpeed !== undefined) {
+      // A speed sent here is the user setting it by hand (the player's
+      // control, or clearing the speed pill), which breaks the link to the
+      // tabs — as on /api/tracks/[id]/tempo. The link's own writes go
+      // through syncLinkedSpeed.
+      data.linkSpeedToTabs = false;
+    }
 
-    const video = await prisma.bookVideo.update({
-      where: { id: videoId },
-      data,
-    });
+    await prisma.bookVideo.update({ where: { id: videoId }, data });
+    // Turning the link on snaps straight to the slowest tab.
+    if (linkSpeedToTabs === true) await syncLinkedSpeed({ bookVideoId: videoId });
 
+    const video = await prisma.bookVideo.findUniqueOrThrow({ where: { id: videoId } });
     return NextResponse.json(video);
   } catch (error) {
     console.error("Error updating video playback settings:", error);
@@ -89,6 +130,10 @@ export async function DELETE(
         // Continue with database deletion even if file deletion fails
       }
     }
+
+    // The video's Guitar Pro imports, files and all: the cascade below would
+    // take their rows but leave the .gp files behind.
+    await deleteGpSongsFor({ bookVideoIds: [videoId] }, prismaGpSongRemovalDeps(MUSIC_DIR));
 
     // Delete from database
     await prisma.bookVideo.delete({

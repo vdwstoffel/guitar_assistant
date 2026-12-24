@@ -1,41 +1,70 @@
 import { prisma } from "@/lib/prisma";
-import { linkedTrackSpeed } from "@/lib/speedLink";
+import {
+  speedLinkOwnerOf,
+  syncLinkedSpeedWith,
+  type SpeedLinkOwner,
+  type SpeedLinkState,
+  type SpeedLinkStore,
+} from "@/lib/speedLinkSyncCore";
+
+const SPEED_SELECT = {
+  linkSpeedToTabs: true,
+  playbackSpeed: true,
+  tabs: { select: { playbackSpeed: true } },
+  gpTabs: { select: { playbackSpeed: true } },
+} as const;
+
+type OwnerRow = {
+  linkSpeedToTabs: boolean;
+  playbackSpeed: number | null;
+  tabs: { playbackSpeed: number | null }[];
+  gpTabs: { playbackSpeed: number | null }[];
+} | null;
+
+function toState(row: OwnerRow): SpeedLinkState | null {
+  if (!row) return null;
+  return {
+    linkSpeedToTabs: row.linkSpeedToTabs,
+    playbackSpeed: row.playbackSpeed,
+    tabSpeeds: [...row.tabs, ...row.gpTabs].map((t) => t.playbackSpeed),
+  };
+}
+
+const prismaSpeedLinkStore: SpeedLinkStore = {
+  async load(owner: SpeedLinkOwner) {
+    const where = { where: { id: owner.id }, select: SPEED_SELECT };
+    return toState(
+      owner.kind === "track"
+        ? await prisma.track.findUnique(where)
+        : await prisma.bookVideo.findUnique(where),
+    );
+  },
+  async saveSpeed(owner: SpeedLinkOwner, playbackSpeed: number) {
+    if (owner.kind === "track") {
+      await prisma.track.update({ where: { id: owner.id }, data: { playbackSpeed } });
+    } else {
+      await prisma.bookVideo.update({ where: { id: owner.id }, data: { playbackSpeed } });
+    }
+  },
+};
 
 /**
- * Re-derive a linked lesson track's playback speed from its tabs and store
- * it. Called by every route that saves, adds or removes a tab, so the stored
- * speed — and the track list's pill — is right wherever the tab was changed
- * (the track's tabs list or the editor it opens).
+ * Re-derive a linked lesson track's or lesson video's playback speed from its
+ * tabs and store it. Called by every route that saves, adds or removes a tab
+ * or an import, with that row (or its owner's id), so the stored speed — and
+ * the list's pill — is right wherever the tab was changed (the tabs list or
+ * the editor it opens).
  *
- * Writes the column directly rather than through the tempo route, which
- * treats a speed write as the user setting it by hand and unlinks.
+ * Writes the column directly rather than through the tempo / video PATCH
+ * routes, which treat a speed write as the user setting it by hand and
+ * unlink.
  *
- * Returns the speed it stored, or null when it did nothing: no track id, the
- * track is gone, the link is off, or the track has no tabs left to follow.
+ * Returns the speed it stored, or null when it did nothing: no owner, the
+ * owner is gone, the link is off, or there are no tabs left to follow.
  */
-export async function syncLinkedTrackSpeed(
-  trackId: string | null | undefined,
-): Promise<number | null> {
-  if (!trackId) return null;
-  const track = await prisma.track.findUnique({
-    where: { id: trackId },
-    select: {
-      linkSpeedToTabs: true,
-      playbackSpeed: true,
-      tabs: { select: { playbackSpeed: true } },
-      gpTabs: { select: { playbackSpeed: true } },
-    },
-  });
-  if (!track?.linkSpeedToTabs) return null;
-
-  const speed = linkedTrackSpeed([
-    ...track.tabs.map((t) => t.playbackSpeed),
-    ...track.gpTabs.map((g) => g.playbackSpeed),
-  ]);
-  if (speed === null) return null;
-
-  if (speed !== track.playbackSpeed) {
-    await prisma.track.update({ where: { id: trackId }, data: { playbackSpeed: speed } });
-  }
-  return speed;
+export async function syncLinkedSpeed(row: {
+  trackId?: string | null;
+  bookVideoId?: string | null;
+}): Promise<number | null> {
+  return syncLinkedSpeedWith(prismaSpeedLinkStore, speedLinkOwnerOf(row));
 }

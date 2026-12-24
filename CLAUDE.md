@@ -85,6 +85,8 @@ URL query params persist library selection state (author/book).
 - **Book** → belongs to Author, has PDF path, has many Tracks
 - **Track** → has audio file, duration, PDF page reference, completion status, has many Markers
 - **Marker** → timestamp annotation on a Track
+- **BookVideo** → a lesson video in a Book: markers, playback speed, tabs, and the same "link speed to tabs" switch as Track
+- **TrackTab** → a tab scored in the canvas editor, belonging to exactly one lesson Track or one lesson BookVideo (`trackId` / `bookVideoId`; the routes enforce one, see `src/lib/tabOwner.ts`). A GpSong import can hang off a JamTrack, a Track or a BookVideo — at most one
 - **Video** → YouTube video with sort order
 - **JamTrack** → standalone play-along track with audio, has JamTrackMarkers and JamTrackLoops, and may have a GpSong
 - **JamTrackMarker** → timestamp annotation on a JamTrack
