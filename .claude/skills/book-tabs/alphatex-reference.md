@@ -90,6 +90,7 @@ pull-off. Check every arc in `--dump`: `{h}` = arc starts, `{<h}` = arc ends.
 | Effect | Write |
 |---|---|
 | pick stroke down ⊓ / up V | `{sd}` / `{su}` |
+| strummed chord, downward | `{bd}` on the chord beat: draws the strum arrow and plays it as a strum. `--dump` does not list it; check the render |
 | chord name above | `{ch "F#5"}` (on the first beat under the name; ♭ → `b`: `"Ab5"`) |
 | text above | `{txt "P"}`, `{txt "accel."}` (there is no accelerando; write it as text) |
 | crescendo / decrescendo hairpin | `{cre}` / `{dec}` on every beat under it |
@@ -112,6 +113,8 @@ Several at once: `{sd ch "A5"}`.
 | Write | Means |
 |---|---|
 | `\ts (3 4)` | time signature. Always use parentheses: `\ts 3 4` gives a warning and is read wrongly |
+| `\ks G` | key signature as the book prints it (`G` = one sharp, `F` = one flat); notation staff only |
+| `\tf triplet8th` | "Shuffle" / swung 8ths: draws the ♫ = ♩♪³ sign and swings playback. Write the 8ths straight; also add `{txt "Shuffle"}` when the book prints the word |
 | `\ro` | repeat open (put it on bar 1 when the book only implies "from the top") |
 | `\rc 2` | repeat close, play twice in total (`\rc 4` = four times) |
 | `\ae (1 2)` | ending for passes 1 and 2. Put it on EVERY bar of a multi-bar ending. `\ae 1 2` silently means ending 1 only |
@@ -156,6 +159,21 @@ validator's `play order:` line. For 2 bars + 1st/2nd endings it reads
     beside systems (105, 106) are figure numbers, which become the tab names.
   - Small x's printed beside notes are fret-hand muting marks, not notes, so
     leave them out. An x ON a line is a dead note (`{x}`).
+- **Beginner Metal Guitar** (LearnToPlayMusic): an **x below the TAB
+  numbers is a right-hand (palm) mute** of that strum (book p.14), NOT a dead
+  note: write `{pm}` on the chord's notes and leave the x out. "etc." after
+  the first bar's marks (accents, x's) means the pattern carries on.
+- **Progressive Guitar For Beginners** (LearnToPlayMusic, video-only):
+  - A boxed rhythm (V V V 4) gives the strum pattern for chord parts. Here V
+    is a DOWN strum (not an up-stroke): solid V = quarter, hollow V = half
+    (or whole) strum, a grey number = a beat held, ∧ = up strum. Write the
+    strums as `{bd}` chords.
+  - Chord parts use the book's own diagrams, including which strings to
+    strum: C 0 3 2 0 1 0 (all six), D7 x 0 0 2 1 2 (not the 6th), G7
+    3 2 0 0 0 1, E7 0 2 0 1 0 0, A7 0 0 2 0 2 0 (all six). Find a new chord's
+    diagram on the page where it is introduced.
+  - "Song - Notes" and "Song - Chords" are separate videos: the melody tab
+    goes on the Notes video, the strum tab on the Chords one.
 - **Fundamental Changes books** (Chris Brooks, Rob Thorpe, Joseph Alexander,
   Levi Clay):
   - The audio starts with 4 count-in clicks, and often plays the example
