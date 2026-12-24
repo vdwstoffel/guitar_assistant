@@ -2,11 +2,17 @@
 """Find a book, render some of its PDF pages, and cut out every tab system.
 
     python3 book_pages.py "<book name or part of it>" <pages> --out OUT [--printed [--offset K]]
+    python3 book_pages.py "<book name or part of it>" --track "43,44" --out OUT
 
 <pages> are PDF page numbers (what the app's PDF viewer shows and what
 Track.pdfPage stores): "21", "20-22" or "20,22,25". With --printed they are
 the numbers printed on the pages instead; the book's offset (PDF page minus
 printed page) is remembered in page-offsets.json once given with --offset.
+
+--track takes tracks or videos instead of pages, comma-separated: a number is
+the track/video number in the app's list, anything else is matched against
+titles as whole words ("Aura Lee", "Example 2g"). The pages rendered are the
+ones the app has assigned to them (pdfPage).
 
 Writes into OUT/<book-slug>/ (printed as DIR):
     tracks.tsv                 every lesson track and lesson video: kind (track|video),
@@ -94,6 +100,21 @@ def load_tracks(con, book_id):
 
 def fmt_dur(d, spec):
     return "" if d is None else format(d, spec)
+
+
+def find_tracks(tracks, spec):
+    """The tracks/videos each comma-separated selector names: a number is a
+    track/video number, anything else whole words of a title. Returns
+    (selector, matches) pairs, in the order given."""
+    found = []
+    for sel in (x.strip() for x in spec.split(",")):
+        if not sel:
+            continue
+        q = norm(sel)
+        hits = [t for t in tracks
+                if (sel.isdigit() and t["num"] == int(sel)) or f" {q} " in f" {norm(t['title'])} "]
+        found.append((sel, hits))
+    return found
 
 
 def parse_pages(spec):
@@ -322,7 +343,9 @@ def find_systems(img):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("book")
-    ap.add_argument("pages")
+    ap.add_argument("pages", nargs="?")
+    ap.add_argument("--track", help="tracks/videos instead of pages: numbers or title words, "
+                                    "comma-separated; renders the pages the app assigned to them")
     ap.add_argument("--out", required=True, help="output dir (use the session scratchpad)")
     ap.add_argument("--printed", action="store_true",
                     help="<pages> are printed page numbers, not PDF pages")
@@ -330,6 +353,10 @@ def main():
                     help="with --printed: PDF page minus printed page; saved for the book")
     ap.add_argument("--dpi", type=int, default=300)
     a = ap.parse_args()
+    if bool(a.pages) == bool(a.track):
+        ap.error("give either <pages> or --track")
+    if a.track and a.printed:
+        ap.error("--track uses the pages assigned in the app; --printed does not apply")
 
     con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
     book_id, book, author, pdf_rel = find_book(con, a.book)
@@ -344,7 +371,30 @@ def main():
         offsets[book_id] = {"book": book, "offset": a.offset}
         OFFSETS.write_text(json.dumps(offsets, indent=2, ensure_ascii=False) + "\n")
     offset = offsets.get(book_id, {}).get("offset")
-    pages = parse_pages(a.pages)
+    out = Path(a.out) / norm(book).replace(" ", "-")
+    out.mkdir(parents=True, exist_ok=True)
+    with open(out / "tracks.tsv", "w") as f:
+        f.write("kind\tid\ttrackNumber\ttitle\tpdfPage\ttempo\tduration\tmarkers\ttabs\n")
+        for t in tracks:
+            f.write(f"{t['kind']}\t{t['id']}\t{t['num']}\t{t['title']}\t{t['page'] or ''}\t{t['tempo'] or ''}\t"
+                    f"{fmt_dur(t['dur'], '.1f')}\t{t['markers']}\t{t['tabs']}\n")
+
+    if a.track:
+        found = find_tracks(tracks, a.track)
+        print(f"FOUND  (pages as assigned in the app: check each page shows the exercise)")
+        for sel, hits in found:
+            if not hits:
+                print(f"  {sel!r}: no track or video by that number or title -- match it in "
+                      f"{out / 'tracks.tsv'} (step 2) or ask the user for the page")
+            for t in hits:
+                where = f"p{t['page']}" if t["page"] else "NO PAGE assigned -- ask the user"
+                print(f"  {sel!r}: {t['kind']} #{t['num']} {t['title']}  {where}  id={t['id']}")
+        pages = sorted({t["page"] for _, hits in found for t in hits if t["page"]})
+        if not pages:
+            sys.exit("Nothing to render: no page found for any of them.")
+        print()
+    else:
+        pages = parse_pages(a.pages)
     if a.printed:
         if offset is None:
             sys.exit(f"No page offset saved for {book}. Run once without --printed on page "
@@ -355,14 +405,6 @@ def main():
     if bad:
         sys.exit(f"Pages {bad} out of range: the PDF has {page_count} pages.")
 
-    out = Path(a.out) / norm(book).replace(" ", "-")
-    out.mkdir(parents=True, exist_ok=True)
-    with open(out / "tracks.tsv", "w") as f:
-        f.write("kind\tid\ttrackNumber\ttitle\tpdfPage\ttempo\tduration\tmarkers\ttabs\n")
-        for t in tracks:
-            f.write(f"{t['kind']}\t{t['id']}\t{t['num']}\t{t['title']}\t{t['page'] or ''}\t{t['tempo'] or ''}\t"
-                    f"{fmt_dur(t['dur'], '.1f')}\t{t['markers']}\t{t['tabs']}\n")
-
     mapped = sum(1 for t in tracks if t["page"])
     print(f"BOOK   {book} ({author})  id={book_id}")
     print(f"PDF    {pdf}  ({page_count} pages)")
@@ -370,13 +412,16 @@ def main():
                       if any(t["kind"] == k for t in tracks)) or "none"
     print(f"TRACKS {kinds} ({mapped} mapped to a page) -> {out / 'tracks.tsv'}")
     print(f"DIR    {out}")
+    page_list = ", ".join(map(str, pages))
     if a.printed:
         print(f"PAGES  printed {a.pages} = PDF {', '.join(map(str, pages))} (offset {offset:+d})")
     elif offset is not None:
-        print(f"PAGES  PDF {a.pages} = printed {', '.join(str(p - offset) for p in pages)}")
+        print(f"PAGES  PDF {page_list} = printed {', '.join(str(p - offset) for p in pages)}")
+    else:
+        print(f"PAGES  PDF {page_list}")
 
-    lo, hi = min(pages), max(pages)
-    on_pages = [t for t in tracks if t["page"] and lo <= t["page"] <= hi]
+    lo, wanted = min(pages), set(pages)
+    on_pages = [t for t in tracks if t["page"] in wanted]
     before = [t for t in tracks if t["page"] and t["page"] < lo]
     if before:
         last = max(t["page"] for t in before)

@@ -1,6 +1,6 @@
 ---
 name: book-tabs
-description: Use when the user wants guitar tabs made from one of their method books in the guitar assistant app - names a book and pages ("Legato Guitar Technique Mastery p. 20-22"), an example or figure ("Example 2g", "fig 106"), a track or lesson video, or pastes a screenshot of tablature to turn into a playable tab on a lesson track or lesson video. Also /book-tabs <book> <pages>.
+description: Use when the user wants guitar tabs made from one of their method books in the guitar assistant app - names a book and pages ("Legato Guitar Technique Mastery p. 20-22"), an example or figure ("Example 2g", "fig 106"), a track, lesson video or exercise number without a page ("Progressive Guitar For Beginners 43 and 44"), or pastes a screenshot of tablature to turn into a playable tab on a lesson track or lesson video. Also /book-tabs <book> <pages>.
 ---
 
 # Book pages → playable tabs
@@ -22,9 +22,27 @@ Read `$SKILL/alphatex-reference.md` before writing the first tab of a session.
 
 ```bash
 python3 $SKILL/scripts/book_pages.py "<book, or part of its name>" <pages> --out $OUT [--printed]
+python3 $SKILL/scripts/book_pages.py "<book, or part of its name>" --track "<43,44>" --out $OUT
 ```
 
-`<pages>`: `21`, `20-22` or `20,24`. Without `--printed` they are **PDF
+**When the user names tracks, videos or exercise numbers but no page**, use
+`--track` and don't ask for the page. It takes comma-separated numbers (the
+track/video number in the app's list) or title words (`"Aura Lee"`,
+`"Example 2g"`), prints a `FOUND` line for each with the page the app has
+assigned it, and renders those pages.
+- In a video-only book (Progressive Guitar For Beginners) the exercise number
+  printed by the ▶ icon is the video number: "43" → `--track 43`.
+- **Check that each page shows the exercise** (its number or label) before
+  transcribing. If it doesn't, the assignment is off: render the pages either
+  side to find it, and tell the user which page it really is on.
+- An audio track may hold several examples over several pages: its page is
+  where it starts. Render the following pages until the label appears.
+- `NO PAGE assigned` or no match → ask the user for the page. Many audio
+  books have no pages assigned at all.
+- The user named pages too, and they disagree with `FOUND`? Say so, and go
+  with the page that shows the exercise.
+
+`<pages>` (when the user names pages): `21`, `20-22` or `20,24`. Without `--printed` they are **PDF
 pages**: what the app's PDF viewer shows, and what `Track.pdfPage` stores.
 
 **Which numbering the user means:**
