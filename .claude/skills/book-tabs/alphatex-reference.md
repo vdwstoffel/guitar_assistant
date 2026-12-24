@@ -90,7 +90,7 @@ pull-off. Check every arc in `--dump`: `{h}` = arc starts, `{<h}` = arc ends.
 | Effect | Write |
 |---|---|
 | pick stroke down ⊓ / up V | `{sd}` / `{su}` |
-| strummed chord, downward | `{bd}` on the chord beat: draws the strum arrow and plays it as a strum. `--dump` does not list it; check the render |
+| strummed chord, down / up | `{bd}` / `{bu}` on the chord beat: draws the strum arrow and plays it as a strum. The arrows follow Guitar Pro: a down strum points UP the tab (toward string 1), an up strum points down. `--dump` lists neither; check the render |
 | chord name above | `{ch "F#5"}` (on the first beat under the name; ♭ → `b`: `"Ab5"`) |
 | text above | `{txt "P"}`, `{txt "accel."}` (there is no accelerando; write it as text) |
 | crescendo / decrescendo hairpin | `{cre}` / `{dec}` on every beat under it |
@@ -167,7 +167,8 @@ validator's `play order:` line. For 2 bars + 1st/2nd endings it reads
   - A boxed rhythm (V V V 4) gives the strum pattern for chord parts. Here V
     is a DOWN strum (not an up-stroke): solid V = quarter, hollow V = half
     (or whole) strum, a grey number = a beat held, ∧ = up strum. Write the
-    strums as `{bd}` chords.
+    strums as `{bd}` (V) and `{bu}` (∧) chords; "2 + 3 + 4" under V∧V∧V means
+    eighths on 2-+-3-+ and a quarter on 4.
   - Chord parts use the book's own diagrams, including which strings to
     strum: C 0 3 2 0 1 0 (all six), D7 x 0 0 2 1 2 (not the 6th), G7
     3 2 0 0 0 1, E7 0 2 0 1 0 0, A7 0 0 2 0 2 0 (all six). Find a new chord's
