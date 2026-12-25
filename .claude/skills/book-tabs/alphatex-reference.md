@@ -199,6 +199,12 @@ validator's `play order:` line. For 2 bars + 1st/2nd endings it reads
     prints (no repeat unless one is printed).
   - The videos often end with an extra strum after the last printed bar;
     leave it out.
+- **Lead Guitar Method** (LearnToPlayMusic "Progressive Lead Guitar", video-only;
+  printed page = PDF page − 2): the ▶ number ("7.") is the video number. Under
+  the TAB: "Pick Motion" V = down stroke (`{sd}`), "Fingering" → `{lf N+1}`.
+  Curves between scale notes 3–4 and 7–8 in the scale examples mark the
+  semitones, not slurs. "%" repeat-bars are written out. Examples 90–110
+  (Appendix 6) are chord charts with no notes and no videos.
 - **Fundamental Changes books** (Chris Brooks, Rob Thorpe, Joseph Alexander,
   Levi Clay):
   - The audio starts with 4 count-in clicks, and often plays the example
