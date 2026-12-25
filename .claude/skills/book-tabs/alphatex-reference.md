@@ -50,6 +50,7 @@ repeats and endings. A right-hand letter with no token (hybrid-picking "P",
 | `.4{d}` | dotted. Goes on every dotted beat, never inherited |
 | `.8{tu 3}` | triplet. `{tu 3}` goes on EVERY beat of the group (sextuplet `{tu 6}`) |
 | `5.3.16{gr}` | grace note before the beat (keep it short: `.16`/`.32`) |
+| `7.3{sl}.32{gr ob}` | on-beat grace. Use it for a grace on the FIRST beat of a bar: a plain `{gr}` there borrows its time from the previous bar, and the validator fails both bars |
 
 ## Hammer-ons, pull-offs, slides: on the note the arc STARTS from
 
@@ -77,11 +78,12 @@ pull-off. Check every arc in `--dump`: `{h}` = arc starts, `{<h}` = arc ends.
 | let ring | `{lr}` |
 | vibrato / wide vibrato | `{v}` / `{vw}` |
 | bend, in quarter tones | `{b (0 2)}` ½, `{b (0 4)}` full, `{b (0 4 0)}` bend-release |
+| quick bend (a grace-note bend: the target sounds on the beat) | `{b (fast 0 4)}`. The style goes INSIDE the parentheses; `{b fast (0 4)}` is rejected. A plain bend glides across the whole note |
 | natural / artificial / pinch harmonic | `{nh}` / `{ah 12}` / `{ph}` |
 | tap (right hand) / left-hand tap | `{tt}` / `{lht}` |
 | accent / heavy accent | `{ac}` / `{hac}` |
 | trill to fret 7 | `{tr (7 16)}` |
-| fingering (left / right hand) | `{lf 1}` / `{rf 1}` |
+| fingering (left / right hand) | `{lf 2}` / `{rf 1}`. alphaTab counts the thumb as 1, so the book's finger N (1 = index … 4 = pinky) is `{lf N+1}`: `{lf 1}` renders "t". Leave open strings (0) bare |
 
 **Never write `{t}` for tap.** `{t}` and `{-}` make a TIE.
 
@@ -112,13 +114,14 @@ Several at once: `{sd ch "A5"}`.
 
 | Write | Means |
 |---|---|
-| `\ts (3 4)` | time signature. Always use parentheses: `\ts 3 4` gives a warning and is read wrongly |
+| `\ts (3 4)` | time signature. Always use parentheses: `\ts 3 4` gives a warning and is read wrongly. `\tempo` is always in quarter notes: 6/8 at dotted-quarter 60 is `\tempo 90`, cut time at half-note 90 is `\tempo 180` |
 | `\ks G` | key signature as the book prints it (`G` = one sharp, `F` = one flat); notation staff only |
 | `\tf triplet8th` | "Shuffle" / swung 8ths: draws the ♫ = ♩♪³ sign and swings playback. Write the 8ths straight; also add `{txt "Shuffle"}` when the book prints the word |
 | `\ro` | repeat open (put it on bar 1 when the book only implies "from the top") |
 | `\rc 2` | repeat close, play twice in total (`\rc 4` = four times) |
 | `\ae (1 2)` | ending for passes 1 and 2. Put it on EVERY bar of a multi-bar ending. `\ae 1 2` silently means ending 1 only |
 | `\section ("F" "New Verse")` | rehearsal letter + name |
+| `\ac` | short bar: a pickup, a short final bar, or a short 1st ending. Plays at its real length instead of being padded with rests. alphaTab numbers a pickup as bar 1, so its bar numbers run one ahead of the book's |
 | `\jump fine` | "Fine" (doesn't change the play order) |
 
 Bars after the last ending need no `\ae`. Check the result with the
@@ -159,6 +162,11 @@ validator's `play order:` line. For 2 bars + 1st/2nd endings it reads
     beside systems (105, 106) are figure numbers, which become the tab names.
   - Small x's printed beside notes are fret-hand muting marks, not notes, so
     leave them out. An x ON a line is a dead note (`{x}`).
+  - **Metal Lead Guitar Primer** has no diamonds: the circled number is the
+    example number (tab name), and the tracks' markers already name them
+    (`9@0.5 10@20.3`). Examples 1–43 and the solos print TAB only ("copy
+    the timing by ear"), so rhythm and tempo come from the recording. Many
+    of them are played in free time with no count-in.
 - **Beginner Metal Guitar** (LearnToPlayMusic): an **x below the TAB
   numbers is a right-hand (palm) mute** of that strum (book p.14), NOT a dead
   note: write `{pm}` on the chord's notes and leave the x out. "etc." after
@@ -174,7 +182,23 @@ validator's `play order:` line. For 2 bars + 1st/2nd endings it reads
     3 2 0 0 0 1, E7 0 2 0 1 0 0, A7 0 0 2 0 2 0 (all six). Find a new chord's
     diagram on the page where it is introduced.
   - "Song - Notes" and "Song - Chords" are separate videos: the melody tab
-    goes on the Notes video, the strum tab on the Chords one.
+    goes on the Notes video, the strum tab on the Chords one. "Part 1" /
+    "Part 2" videos are duets: guitar I and guitar II over the whole piece.
+  - Tab names: the song title plus the video's suffix ("Molly Malone -
+    Notes"); an untitled example, or a heading that only describes it
+    ("12-Bar Blues in the Key of G"), is the video number ("14", "31 -
+    Chords").
+  - A dashed V (silent strum) keeps the chord ringing: write a tied chord
+    `(-.1 -.2 …).8`, not a rest. Only when the chord changes on it is it a
+    rest (the hand leaves the strings).
+  - ♩ V ♩ V / ♩ V V boxes are bass-note patterns: the chord's root as a
+    single note, then `{bd}` strums of the top three strings.
+  - Flats: alphaTab spells black keys as sharps. Add `{acc b}` where the
+    book prints a flat (`1.5{acc b}.4`), and only there.
+  - One-bar patterns: the videos loop them; the tab keeps what the book
+    prints (no repeat unless one is printed).
+  - The videos often end with an extra strum after the last printed bar;
+    leave it out.
 - **Fundamental Changes books** (Chris Brooks, Rob Thorpe, Joseph Alexander,
   Levi Clay):
   - The audio starts with 4 count-in clicks, and often plays the example
