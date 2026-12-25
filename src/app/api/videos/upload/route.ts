@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import * as fs from "fs";
 import * as path from "path";
 import { prisma } from "@/lib/prisma";
+import { uploadedVideoFields } from "@/lib/videoFilename";
 import ffmpeg from "fluent-ffmpeg";
 
 // ffmpeg is installed in the system PATH via Docker
@@ -86,7 +87,7 @@ export async function POST(request: NextRequest) {
       where: { bookId: book.id },
       orderBy: { sortOrder: "desc" },
     });
-    let sortOrder = (lastVideo?.sortOrder ?? -1) + 1;
+    let lastSortOrder = lastVideo?.sortOrder ?? null;
 
     const uploadedVideos = [];
 
@@ -128,11 +129,18 @@ export async function POST(request: NextRequest) {
       // Get relative path from MUSIC_DIR
       const relativePath = path.join(authorName, bookName, "videos", finalFilename);
 
+      // Number and title from the name as picked (not a "(1)" de-dupe
+      // suffix); a numbered video sits at its number, so files picked in any
+      // order land in book order.
+      const { title, trackNumber, sortOrder } = uploadedVideoFields(sanitizedFilename, lastSortOrder);
+
       // Create database record
       const bookVideo = await prisma.bookVideo.create({
         data: {
           filename: finalFilename,
           filePath: relativePath,
+          title,
+          trackNumber,
           duration,
           sortOrder,
           bookId: book.id,
@@ -140,7 +148,7 @@ export async function POST(request: NextRequest) {
       });
 
       uploadedVideos.push(bookVideo);
-      sortOrder++;
+      lastSortOrder = Math.max(lastSortOrder ?? -1, sortOrder);
     }
 
     return NextResponse.json({

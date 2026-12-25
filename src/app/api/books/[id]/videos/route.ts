@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import * as fs from "fs";
 import * as path from "path";
 import { prisma } from "@/lib/prisma";
+import { uploadedVideoFields } from "@/lib/videoFilename";
 import ffmpeg from "fluent-ffmpeg";
 
 // ffmpeg is installed in the system PATH via Docker
@@ -106,13 +107,16 @@ export async function POST(
       where: { bookId },
       orderBy: { sortOrder: "desc" },
     });
-    const sortOrder = (lastVideo?.sortOrder ?? -1) + 1;
+    // Number and title from the name as picked (not a "(1)" de-dupe suffix).
+    const { title, trackNumber, sortOrder } = uploadedVideoFields(sanitizedFilename, lastVideo?.sortOrder ?? null);
 
     // Create database record
     const bookVideo = await prisma.bookVideo.create({
       data: {
         filename: finalFilename,
         filePath: relativePath,
+        title,
+        trackNumber,
         duration,
         sortOrder,
         bookId,

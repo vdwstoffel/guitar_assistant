@@ -154,6 +154,7 @@ Note: Some features (PDF conversion, YouTube import) require system dependencies
 2. Select audio files (MP3, FLAC, WAV, OGG, M4A, AAC)
 3. Click "Scan Library" to process and organize files by metadata
 4. Optionally add PDFs and videos to books
+5. To add to a book you already have, open it, click **Upload** and choose **Audio** or **Video** (several files at once; videos upload one by one with a progress count). A video's number and title come from its filename (`012 - Tapping.mp4` → 12, "Tapping") and it lands in book order whatever order the files were picked in
 
 #### Jam Tracks
 1. Navigate to "Jam Tracks" in the sidebar

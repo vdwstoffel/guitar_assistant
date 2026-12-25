@@ -2019,22 +2019,30 @@ export default function Home() {
     }
   };
 
-  const handleVideoUpload = async (bookId: string, file: File) => {
-    const formData = new FormData();
-    formData.append("video", file);
-
-    try {
-      const response = await fetch(`/api/books/${bookId}/videos`, {
-        method: "POST",
-        body: formData,
-      });
-
-      if (response.ok) {
-        await fetchLibrary();
+  // One request per file, in order: videos are large, and the route reads
+  // each one into memory. The book refreshes once, after the last.
+  const handleVideoUpload = async (
+    bookId: string,
+    files: File[],
+    onProgress?: (done: number, total: number) => void,
+  ) => {
+    let uploaded = 0;
+    for (const [i, file] of files.entries()) {
+      const formData = new FormData();
+      formData.append("video", file);
+      try {
+        const response = await fetch(`/api/books/${bookId}/videos`, {
+          method: "POST",
+          body: formData,
+        });
+        if (response.ok) uploaded++;
+        else console.error(`Failed to upload ${file.name}: HTTP ${response.status}`);
+      } catch (error) {
+        console.error(`Error uploading ${file.name}:`, error);
       }
-    } catch (error) {
-      console.error("Error uploading video:", error);
+      onProgress?.(i + 1, files.length);
     }
+    if (uploaded > 0) await fetchLibrary();
   };
 
   const handleVideoDelete = async (bookId: string, videoId: string) => {

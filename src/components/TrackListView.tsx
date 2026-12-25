@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, memo, useEffect } from "react";
+import { useState, useMemo, memo, useEffect, useRef } from "react";
 import { AuthorSummary, Book, Track, BookVideo, Chapter } from "@/types";
 import ChapterSection from "./ChapterSection";
 import VideoRowTabs from "./VideoRowTabs";
@@ -76,7 +76,8 @@ interface TrackListViewProps {
   onPdfConvert?: (bookId: string) => Promise<void>;
   currentPdfPage?: number;
   onAssignPdfPage?: (trackId: string, page: number) => Promise<void>;
-  onVideoUpload?: (bookId: string, file: File) => Promise<void>;
+  /** Uploads the files one at a time, reporting each one done. */
+  onVideoUpload?: (bookId: string, files: File[], onProgress?: (done: number, total: number) => void) => Promise<void>;
   onVideoDelete?: (bookId: string, videoId: string) => Promise<void>;
   onVideoUpdate?: (bookId: string, videoId: string, filename: string, sortOrder: number, title?: string | null, trackNumber?: number | null, pdfPage?: number | null, chapterId?: string | null) => Promise<void>;
   onVideoComplete?: (bookId: string, videoId: string, completed: boolean) => Promise<void>;
@@ -140,6 +141,11 @@ export default memo(function TrackListView({
   const [notesTarget, setNotesTarget] = useState<{ type: 'track' | 'bookVideo'; id: string; title: string; notes: string | null } | null>(null);
   const [isConverting, setIsConverting] = useState(false);
   const [mediaTab, setMediaTab] = useState<"audio" | "video">("audio");
+  // Videos are large and go up one at a time: "Uploading 3 of 12…" while it runs.
+  const [videoUpload, setVideoUpload] = useState<{ done: number; total: number } | null>(null);
+  const [uploadMenuOpen, setUploadMenuOpen] = useState(false);
+  const audioInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
   const [pdfMenuOpen, setPdfMenuOpen] = useState(false);
   const [trackFilter, setTrackFilter] = useState("");
 
@@ -796,43 +802,99 @@ export default memo(function TrackListView({
 
       {/* Action Buttons */}
       <div className="flex gap-2 mb-4">
-        {(!hasMediaTabs || mediaTab === "audio") && onAudioUpload && (
-          <label className="flex items-center gap-2 px-3 py-2 bg-green-600 hover:bg-green-700 rounded text-white transition-colors cursor-pointer">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Upload Audio
-            <input
-              type="file"
-              multiple
-              accept=".mp3,.flac,.wav,.ogg,.m4a,.aac"
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files && e.target.files.length > 0) {
-                  onAudioUpload(book.id, e.target.files);
-                }
-                e.target.value = '';
-              }}
-            />
-          </label>
-        )}
-        {hasMediaTabs && mediaTab === "video" && onVideoUpload && (
-          <label className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 rounded text-white transition-colors cursor-pointer">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Upload Video
-            <input
-              type="file"
-              accept=".mp4,.mov,.webm,.m4v"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) onVideoUpload(book.id, file);
-                e.target.value = '';
-              }}
-            />
-          </label>
+        {/* One Upload button on every book; its menu picks audio or video.
+            The file inputs live outside the menu so they stay mounted while
+            the picker is open (the menu closes as it opens). */}
+        {(onAudioUpload || onVideoUpload) && (
+          <div className="relative">
+            <button
+              onClick={() => setUploadMenuOpen(v => !v)}
+              onBlur={() => setTimeout(() => setUploadMenuOpen(false), 150)}
+              disabled={videoUpload !== null}
+              aria-haspopup="menu"
+              aria-expanded={uploadMenuOpen}
+              className={`flex items-center gap-2 px-3 py-2 rounded text-white transition-colors ${
+                videoUpload ? "bg-green-800 cursor-wait" : "bg-green-600 hover:bg-green-700"
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              {videoUpload ? `Uploading ${Math.min(videoUpload.done + 1, videoUpload.total)} of ${videoUpload.total}…` : "Upload"}
+              {!videoUpload && (
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              )}
+            </button>
+            {uploadMenuOpen && (
+              <div
+                role="menu"
+                className="absolute left-0 top-full mt-1 z-10 min-w-35 bg-gray-800 border border-gray-700 rounded-md shadow-lg py-1"
+              >
+                {onAudioUpload && (
+                  <button
+                    role="menuitem"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setUploadMenuOpen(false);
+                      audioInputRef.current?.click();
+                    }}
+                    className="w-full text-left px-3 py-1.5 text-sm text-gray-200 hover:bg-gray-700"
+                  >
+                    Audio
+                  </button>
+                )}
+                {onVideoUpload && (
+                  <button
+                    role="menuitem"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setUploadMenuOpen(false);
+                      videoInputRef.current?.click();
+                    }}
+                    className="w-full text-left px-3 py-1.5 text-sm text-gray-200 hover:bg-gray-700"
+                  >
+                    Video
+                  </button>
+                )}
+              </div>
+            )}
+            {onAudioUpload && (
+              <input
+                ref={audioInputRef}
+                type="file"
+                multiple
+                accept=".mp3,.flac,.wav,.ogg,.m4a,.aac"
+                className="hidden"
+                aria-label="Upload audio files"
+                onChange={(e) => {
+                  if (e.target.files && e.target.files.length > 0) {
+                    onAudioUpload(book.id, e.target.files);
+                  }
+                  e.target.value = '';
+                }}
+              />
+            )}
+            {onVideoUpload && (
+              <input
+                ref={videoInputRef}
+                type="file"
+                multiple
+                accept=".mp4,.mov,.webm,.m4v"
+                className="hidden"
+                aria-label="Upload video files"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = '';
+                  if (files.length === 0) return;
+                  setVideoUpload({ done: 0, total: files.length });
+                  onVideoUpload(book.id, files, (done, total) => setVideoUpload({ done, total }))
+                    .finally(() => setVideoUpload(null));
+                }}
+              />
+            )}
+          </div>
         )}
         <button
           onClick={() => setShowAddChapter(true)}

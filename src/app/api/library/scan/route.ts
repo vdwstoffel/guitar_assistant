@@ -9,6 +9,7 @@ import { deleteGpSongsFor } from "@/lib/gp/deleteGpSongs";
 import { prismaGpSongRemovalDeps } from "@/lib/gp/gpSongRemovalDeps";
 import { JAM_TRACKS_FOLDER, isAuthorFolder } from "@/lib/musicFolders";
 import ffmpeg from "fluent-ffmpeg";
+import { videoNumberFromFilename, videoTitleFromFilename } from "@/lib/videoFilename";
 
 // ffmpeg is installed in the system PATH via Docker
 
@@ -29,27 +30,6 @@ function padTrackNumber(trackNumber: number, totalTracks: number): string {
     return trackNumber.toString().padStart(3, "0");
   }
   return trackNumber.toString().padStart(2, "0");
-}
-
-// Extract track number from video filename (e.g., "001 - First String Notes.mp4" → 1)
-function extractTrackNumberFromFilename(filename: string): number | null {
-  // Match leading digits followed by optional separator (space, dash, underscore, dot)
-  const match = filename.match(/^(\d+)[\s\-_.]*/);
-  if (match) {
-    const num = parseInt(match[1], 10);
-    return isNaN(num) ? null : num;
-  }
-  return null;
-}
-
-// Extract title from video filename (e.g., "001 - Power Chords 1.mp4" → "Power Chords 1")
-function extractTitleFromFilename(filename: string): string {
-  // Remove extension
-  const withoutExt = filename.replace(/\.[^.]+$/, "");
-  // Remove leading track number and separator (digits followed by space/dash/underscore/dot combinations)
-  const withoutNumber = withoutExt.replace(/^\d+[\s\-_.]*/, "");
-  // Return the cleaned title, or the filename without extension if nothing left
-  return withoutNumber.trim() || withoutExt;
 }
 
 interface ScannedTrack {
@@ -243,8 +223,8 @@ async function scanBookVideos(bookId: string, bookFolderPath: string): Promise<S
         console.error(`Error getting video duration for ${videoFullPath}:`, err);
       }
 
-      const trackNumber = extractTrackNumberFromFilename(entry.name);
-      const title = extractTitleFromFilename(entry.name);
+      const trackNumber = videoNumberFromFilename(entry.name);
+      const title = videoTitleFromFilename(entry.name);
       videos.push({
         filename: entry.name,
         title,
