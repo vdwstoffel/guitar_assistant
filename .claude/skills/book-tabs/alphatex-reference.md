@@ -120,6 +120,7 @@ Several at once: `{sd ch "A5"}`.
 | `\ro` | repeat open (put it on bar 1 when the book only implies "from the top") |
 | `\rc 2` | repeat close, play twice in total (`\rc 4` = four times) |
 | `\ae (1 2)` | ending for passes 1 and 2. Put it on EVERY bar of a multi-bar ending. `\ae 1 2` silently means ending 1 only |
+| endings "1., 3." / "2., 4." | the book closes a repeat on BOTH endings; alphaTab then plays the wrong order. Put `\rc` only on the last ending that repeats, check `play order` (1 2 1 3 1 2 1 3), and say the missing repeat dots are deliberate |
 | `\section ("F" "New Verse")` | rehearsal letter + name |
 | `\ac` | short bar: a pickup, a short final bar, or a short 1st ending. Plays at its real length instead of being padded with rests. alphaTab numbers a pickup as bar 1, so its bar numbers run one ahead of the book's |
 | `\jump fine` | "Fine" (doesn't change the play order) |
@@ -167,6 +168,12 @@ validator's `play order:` line. For 2 bars + 1st/2nd endings it reads
     (`9@0.5 10@20.3`). Examples 1–43 and the solos print TAB only ("copy
     the timing by ear"), so rhythm and tempo come from the recording. Many
     of them are played in free time with no count-in.
+  - **Metal Rhythm Guitar Vol. 1/2** (songs with a backing track): one tab
+    per lettered section ("A - Intro"), saved on BOTH the full-mix and the
+    backing track. Where the book writes two guitars, one tab per guitar:
+    "A - Intro (Gtr 1)" / "A - Intro (Gtr 2)". A repeat or D.S. that spans
+    sections can't live in one tab: leave it out and say so. Vol. 2's
+    printed page = PDF page − 1; Vol. 1's are equal.
 - **Beginner Metal Guitar** (LearnToPlayMusic): an **x below the TAB
   numbers is a right-hand (palm) mute** of that strum (book p.14), NOT a dead
   note: write `{pm}` on the chord's notes and leave the x out. "etc." after
