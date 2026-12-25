@@ -24,10 +24,12 @@ export function linkedTrackSpeed(
 }
 
 /**
- * Fired on window when the user sets a linked track's speed by hand, which
- * breaks the link. The server unlinks on the same save; this tells the page
- * straight away, so the toggle and the player's 🔗 drop without a refetch and
- * the next tab save no longer pulls the speed back.
+ * Fired on window when the user switches a track's or video's link off from
+ * outside the Guitar Tabs list — clearing its speed pill. The server unlinks
+ * on the same save; this tells the page straight away, so the toggle and the
+ * player's 🔗 drop without a refetch and the next tab save no longer pulls
+ * the speed back. (A speed set with the player's control does not unlink: it
+ * lasts until reload.)
  */
 export const SPEED_UNLINKED_EVENT = "trackSpeedUnlinked";
 

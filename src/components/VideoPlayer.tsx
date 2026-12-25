@@ -7,7 +7,6 @@ import { usePracticeSessionTracker } from "@/hooks/usePracticeSessionTracker";
 import { routeMediaElementToSink, subscribeToAudioSinkChanges } from "@/lib/audioSink";
 import { DEFAULT_VOLUME, storedToElementVolume, elementToStoredVolume } from "@/lib/video/volume";
 import { clampPlaybackSpeed, speedToRate } from "@/lib/playbackSpeed";
-import { announceSpeedUnlinked } from "@/lib/speedLink";
 import { globalShortcutsClaimed } from "@/lib/globalShortcuts";
 import type { TrackTabRow } from "@/lib/gp/trackTabRows";
 import PlaybackSpeedControl from "./PlaybackSpeedControl";
@@ -139,9 +138,8 @@ export default function VideoPlayer({
     if (videoRef.current) videoRef.current.playbackRate = speedToRate(clamped);
     if (!video) return;
 
-    // Setting the speed by hand breaks "link speed to tabs"; the save below
-    // unlinks on the server too.
-    if (video.linkSpeedToTabs) announceSpeedUnlinked(video.id);
+    // On a video linked to its tabs a hand-set speed lasts until reload:
+    // the server keeps the slowest tab's speed and the link stays on.
     onPlaybackSpeedChange?.(clamped);
     // For the list's speed pill, as BottomPlayer does.
     window.dispatchEvent(new CustomEvent("playbackSpeedChange", {
@@ -249,7 +247,7 @@ export default function VideoPlayer({
           <PlaybackSpeedControl speed={playbackSpeed} onChange={handlePlaybackSpeed} />
           {video.linkSpeedToTabs && (
             <span
-              title="Speed follows your slowest tab — change it to unlink"
+              title="Speed follows your slowest tab — a change lasts until you reload"
               aria-label="Speed linked to tabs"
               className="text-sm cursor-default select-none"
             >

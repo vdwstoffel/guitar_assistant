@@ -138,8 +138,16 @@ export default function TrackTabsModal({
   useEffect(() => {
     onLinkedSpeedRef.current = onLinkedSpeed;
   });
+  // Only when it moves — a tab's speed edited, a tab added or removed, the
+  // link switched on — never just because the list opened: a speed set by
+  // hand in the player lasts until reload, and opening a tab to read along
+  // must not snap it back.
+  const lastLinkRef = useRef<{ linked: boolean; speed: number | null } | null>(null);
   useEffect(() => {
-    if (linked && linkedSpeed !== null) onLinkedSpeedRef.current(linkedSpeed);
+    const prev = lastLinkRef.current;
+    lastLinkRef.current = { linked, speed: linkedSpeed };
+    if (!prev || !linked || linkedSpeed === null) return;
+    if (!prev.linked || prev.speed !== linkedSpeed) onLinkedSpeedRef.current(linkedSpeed);
   }, [linked, linkedSpeed]);
   // The id, not the row: a row is a snapshot built from props, and the
   // player writes back through onGpPatch, so holding the object would pin
@@ -404,7 +412,7 @@ export default function TrackTabsModal({
                   <span className="block text-sm text-gray-200">🔗 Link {media} speed to tabs</span>
                   <span className="block text-xs text-gray-500">
                     {linked && linkedSpeed !== null
-                      ? `The ${media === "video" ? "video" : "recording"} plays at your slowest tab's speed — now ${linkedSpeed}%. Changing the ${media} speed yourself unlinks it.`
+                      ? `The ${media === "video" ? "video" : "recording"} plays at your slowest tab's speed — now ${linkedSpeed}%. Changing the ${media} speed yourself lasts until you reload.`
                       : `Plays the ${media === "video" ? "video" : "recording"} at your slowest tab's speed (max 100%).`}
                   </span>
                 </span>

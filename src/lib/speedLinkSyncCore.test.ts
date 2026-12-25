@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   speedLinkOwnerOf,
+  storesHandSetSpeed,
   syncLinkedSpeedWith,
   type SpeedLinkOwner,
   type SpeedLinkState,
@@ -73,5 +74,19 @@ describe("syncLinkedSpeedWith", () => {
     const gone = fakeStore(null);
     expect(await syncLinkedSpeedWith(gone.store, VIDEO)).toBeNull();
     expect(gone.saved).toEqual([]);
+  });
+});
+
+describe("storesHandSetSpeed", () => {
+  it("ignores a hand-set speed on a linked exercise with tabs", () => {
+    expect(storesHandSetSpeed({ linkSpeedToTabs: true, tabSpeeds: [70, null] })).toBe(false);
+  });
+
+  it("stores a hand-set speed on a linked exercise with no tabs", () => {
+    expect(storesHandSetSpeed({ linkSpeedToTabs: true, tabSpeeds: [] })).toBe(true);
+  });
+
+  it("stores a hand-set speed when the link is off", () => {
+    expect(storesHandSetSpeed({ linkSpeedToTabs: false, tabSpeeds: [70] })).toBe(true);
   });
 });

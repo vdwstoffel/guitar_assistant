@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import * as fs from "fs";
 import * as path from "path";
 import { prisma } from "@/lib/prisma";
-import { syncLinkedSpeed } from "@/lib/speedLinkSync";
+import { loadSpeedLinkState, syncLinkedSpeed } from "@/lib/speedLinkSync";
+import { storesHandSetSpeed } from "@/lib/speedLinkSyncCore";
 import { deleteGpSongsFor } from "@/lib/gp/deleteGpSongs";
 import { prismaGpSongRemovalDeps } from "@/lib/gp/gpSongRemovalDeps";
 
@@ -79,13 +80,16 @@ export async function PATCH(
     }
     if (pdfPage !== undefined) data.pdfPage = pdfPage;
     if (linkSpeedToTabs !== undefined) {
+      // Sent with a speed (the speed pill) it is a deliberate, lasting
+      // choice: both are stored as sent.
       data.linkSpeedToTabs = linkSpeedToTabs;
     } else if (playbackSpeed !== undefined) {
-      // A speed sent here is the user setting it by hand (the player's
-      // control, or clearing the speed pill), which breaks the link to the
-      // tabs — as on /api/tracks/[id]/tempo. The link's own writes go
-      // through syncLinkedSpeed.
-      data.linkSpeedToTabs = false;
+      // A speed on its own is the player's control. On a linked video with
+      // tabs it only lasts until reload, so the stored speed stays the
+      // slowest tab's; it never switches the link off — as on
+      // /api/tracks/[id]/tempo.
+      const state = await loadSpeedLinkState({ kind: "video", id: videoId });
+      if (state && !storesHandSetSpeed(state)) delete data.playbackSpeed;
     }
 
     await prisma.bookVideo.update({ where: { id: videoId }, data });

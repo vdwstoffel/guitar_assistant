@@ -1432,8 +1432,9 @@ export default function Home() {
     return () => window.removeEventListener('playbackSpeedChange', onSpeed);
   }, [updateVideoInBookDetail]);
 
-  // Setting the speed by hand breaks the link. The server unlinks on that
-  // same save; this keeps the page from waiting for a refetch to agree.
+  // Clearing a row's speed pill switches the link off. The server unlinks on
+  // that same save; this keeps the page from waiting for a refetch to agree.
+  // (The player's speed control does not unlink: it lasts until reload.)
   useEffect(() => {
     const onUnlinked = (event: Event) => {
       setSpeedLink((event as CustomEvent<SpeedUnlinkedDetail>).detail.trackId, false);
@@ -1442,13 +1443,31 @@ export default function Home() {
     return () => window.removeEventListener(SPEED_UNLINKED_EVENT, onUnlinked);
   }, [setSpeedLink]);
 
+  // The speed each track or video is playing at right now, by id, from every
+  // `playbackSpeedChange` (players on load and on a hand-set speed, the
+  // linked push). On a linked song a hand-set speed is not stored — it lasts
+  // until reload — so switching the link off has to send it, or the speed you
+  // hear is lost and the slowest tab's comes back.
+  const liveSpeedsRef = useRef(new Map<string, number>());
+  useEffect(() => {
+    const onSpeed = (event: Event) => {
+      const { trackId: id, speed } = (event as CustomEvent<{ trackId: string; speed: number }>).detail;
+      liveSpeedsRef.current.set(id, speed);
+    };
+    window.addEventListener('playbackSpeedChange', onSpeed);
+    return () => window.removeEventListener('playbackSpeedChange', onSpeed);
+  }, []);
+
   const handleSpeedLinkToggle = useCallback(async (owner: TabOwner, linked: boolean) => {
     setSpeedLink(owner.id, linked);
+    const live = linked ? undefined : liveSpeedsRef.current.get(owner.id);
     try {
       const res = await fetch(speedLinkApiPath(owner), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ linkSpeedToTabs: linked }),
+        body: JSON.stringify(
+          live === undefined ? { linkSpeedToTabs: linked } : { linkSpeedToTabs: linked, playbackSpeed: live }
+        ),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     } catch (error) {

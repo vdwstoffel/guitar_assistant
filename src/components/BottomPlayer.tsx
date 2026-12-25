@@ -17,7 +17,6 @@ import PlaybackSpeedControl from "./PlaybackSpeedControl";
 import TabsHoverMenu from "./TabsHoverMenu";
 import type { TrackTabRow } from "@/lib/gp/trackTabRows";
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
-import { announceSpeedUnlinked } from "@/lib/speedLink";
 import { clampTrackVolume, resolveTrackVolume } from "@/lib/trackVolume";
 import { registerOriginalTap } from "@/lib/recordings/originalTap";
 import {
@@ -278,9 +277,8 @@ function BottomPlayer({
     const clampedSpeed = clampPlaybackSpeed(speed);
     setPlaybackSpeed(clampedSpeed);
     if (track) {
-      // Setting the speed by hand breaks "link audio speed to tabs"; the
-      // save below unlinks on the server too.
-      if ('linkSpeedToTabs' in track && track.linkSpeedToTabs) announceSpeedUnlinked(track.id);
+      // On a track linked to its tabs a hand-set speed lasts until reload:
+      // the server keeps the slowest tab's speed and the link stays on.
       // Dispatch custom event to notify InProgressIndicator components
       window.dispatchEvent(new CustomEvent('playbackSpeedChange', {
         detail: { trackId: track.id, speed: clampedSpeed }
@@ -1546,7 +1544,7 @@ function BottomPlayer({
               <PlaybackSpeedControl speed={playbackSpeed} onChange={handlePlaybackSpeed} />
               {track && 'linkSpeedToTabs' in track && track.linkSpeedToTabs && (
                 <span
-                  title="Speed follows your slowest tab — change it to unlink"
+                  title="Speed follows your slowest tab — a change lasts until you reload"
                   aria-label="Speed linked to tabs"
                   className="text-sm cursor-default select-none"
                 >

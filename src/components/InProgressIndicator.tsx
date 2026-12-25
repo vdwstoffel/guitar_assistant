@@ -51,11 +51,14 @@ const InProgressIndicator = memo(function InProgressIndicator({
     fetch(url, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playbackSpeed: null }),
+      // Clearing the pill is a deliberate, lasting choice, unlike the
+      // player's speed control: on a lesson track or video it also switches
+      // the link to its tabs off, or the slowest tab would bring the speed
+      // back. Jam tracks have no link.
+      body: JSON.stringify(
+        isJamTrack ? { playbackSpeed: null } : { playbackSpeed: null, linkSpeedToTabs: false }
+      ),
     }).catch(err => console.error("Failed to clear playback speed:", err));
-    // Clearing the speed is setting it by hand, so it breaks a lesson
-    // track's or video's link to its tabs (the PATCH above unlinks on the
-    // server).
     if (!isJamTrack) announceSpeedUnlinked(trackId);
     // Notify BottomPlayer if it's playing this track
     window.dispatchEvent(new CustomEvent('playbackSpeedChange', {

@@ -31,6 +31,20 @@ export interface SpeedLinkState {
   tabSpeeds: (number | null)[];
 }
 
+/**
+ * Whether a speed the user set by hand (the player's speed control) is
+ * stored. On a linked exercise that has tabs it is not: it's a moment's
+ * override — the player applies it, the stored speed stays the slowest tab's,
+ * and a reload brings that back. Everywhere else it is stored, and it never
+ * switches the link off (only the link switch and the speed pill do that), so
+ * a tab added later still takes over.
+ */
+export function storesHandSetSpeed(
+  state: Pick<SpeedLinkState, "linkSpeedToTabs" | "tabSpeeds">,
+): boolean {
+  return !(state.linkSpeedToTabs && state.tabSpeeds.length > 0);
+}
+
 export interface SpeedLinkStore {
   /** Null when the exercise no longer exists. */
   load(owner: SpeedLinkOwner): Promise<SpeedLinkState | null>;

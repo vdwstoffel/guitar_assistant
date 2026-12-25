@@ -63,9 +63,10 @@ model Track {
   timeSignature String   @default("4/4")
   playbackSpeed Int?
   /// When on, playbackSpeed follows the slowest of this track's tabs (TrackTab
-  /// and GpSong), capped at 100% — see lib/speedLink.ts. Any manual speed
-  /// change turns it off.
-  linkSpeedToTabs Boolean @default(false)
+  /// and GpSong), capped at 100% — see lib/speedLink.ts. On by default. A
+  /// speed set by hand in the player lasts until reload; switching it off
+  /// keeps a hand-set speed.
+  linkSpeedToTabs Boolean @default(true)
   volume        Int?
   lufs          Float?
   notes         String?
@@ -134,9 +135,10 @@ model BookVideo {
   volume           Int?
   playbackSpeed    Int?
   /// When on, playbackSpeed follows the slowest of this video's tabs (TrackTab
-  /// and GpSong), capped at 100% — see lib/speedLink.ts. Any manual speed
-  /// change turns it off. Same rule as Track.linkSpeedToTabs.
-  linkSpeedToTabs  Boolean           @default(false)
+  /// and GpSong), capped at 100% — see lib/speedLink.ts. On by default. A
+  /// speed set by hand in the player lasts until reload; switching it off
+  /// keeps a hand-set speed. Same rule as Track.linkSpeedToTabs.
+  linkSpeedToTabs  Boolean           @default(true)
   bookId           String
   chapterId        String?
   book             Book              @relation(fields: [bookId], references: [id], onDelete: Cascade)

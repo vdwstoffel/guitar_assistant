@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { syncLinkedSpeed } from "@/lib/speedLinkSync";
+import { loadSpeedLinkState, syncLinkedSpeed } from "@/lib/speedLinkSync";
+import { storesHandSetSpeed } from "@/lib/speedLinkSyncCore";
 
 interface UpdateTempoBody {
   tempo?: number | null;
@@ -80,12 +81,15 @@ export async function PATCH(
       updateData.volume = volume;
     }
     if (linkSpeedToTabs !== undefined) {
+      // Sent with a speed (the in-progress pill) it is a deliberate, lasting
+      // choice: both are stored as sent.
       updateData.linkSpeedToTabs = linkSpeedToTabs;
     } else if (playbackSpeed !== undefined) {
-      // A speed sent here is the user setting it by hand (the player's
-      // control, or clearing the in-progress pill), which breaks the link to
-      // the tabs. The link's own writes go through syncLinkedSpeed.
-      updateData.linkSpeedToTabs = false;
+      // A speed on its own is the player's control. On a linked track with
+      // tabs it only lasts until reload, so the stored speed stays the
+      // slowest tab's; it never switches the link off.
+      const state = await loadSpeedLinkState({ kind: "track", id });
+      if (state && !storesHandSetSpeed(state)) delete updateData.playbackSpeed;
     }
 
     await prisma.track.update({ where: { id }, data: updateData });

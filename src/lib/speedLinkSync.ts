@@ -48,6 +48,11 @@ const prismaSpeedLinkStore: SpeedLinkStore = {
   },
 };
 
+/** An exercise's link state and tab speeds, or null when it no longer exists. */
+export function loadSpeedLinkState(owner: SpeedLinkOwner): Promise<SpeedLinkState | null> {
+  return prismaSpeedLinkStore.load(owner);
+}
+
 /**
  * Re-derive a linked lesson track's or lesson video's playback speed from its
  * tabs and store it. Called by every route that saves, adds or removes a tab
@@ -56,8 +61,8 @@ const prismaSpeedLinkStore: SpeedLinkStore = {
  * the editor it opens).
  *
  * Writes the column directly rather than through the tempo / video PATCH
- * routes, which treat a speed write as the user setting it by hand and
- * unlink.
+ * routes, which treat a speed sent on its own as the user's player control
+ * (not stored on a linked exercise with tabs: it lasts until reload).
  *
  * Returns the speed it stored, or null when it did nothing: no owner, the
  * owner is gone, the link is off, or there are no tabs left to follow.
