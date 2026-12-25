@@ -1,12 +1,11 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import type { TrackTab, GpSong } from "@/types";
 import { isVideoOwner, tabOwnerTempo, tabOwnerTitle, type TabOwner } from "@/lib/tabOwner";
 import { trackTabRows, type TrackTabRow } from "@/lib/gp/trackTabRows";
 import TabEditor from "./tabs/TabEditor";
 import GpSongPlayer from "./gp/GpSongPlayer";
-import { usePracticeSessionTracker } from "@/hooks/usePracticeSessionTracker";
 import { emptyTabTex } from "@/lib/tabscore/emptyTab";
 import TabSpeedPill from "./TabSpeedPill";
 import { linkedTrackSpeed } from "@/lib/speedLink";
@@ -224,22 +223,6 @@ export default function TrackTabsModal({
   const [newName, setNewName] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
-
-  // An imported tab is still this exercise being practised, so it feeds
-  // lastPlayedAt and everything built on it — What to Practice Next,
-  // in-progress state, revisit-tracks. TabEditor does this internally; the
-  // GP player is shared with the jam track side, where the song itself is
-  // the thing practised, so there the caller decides instead.
-  const sessionTracker = usePracticeSessionTracker(owner);
-  const sessionTrackerRef = useRef(sessionTracker);
-  useEffect(() => {
-    sessionTrackerRef.current = sessionTracker;
-  });
-
-  const handleGpPlayingChange = useCallback((playing: boolean) => {
-    if (playing) sessionTrackerRef.current.onPlay();
-    else sessionTrackerRef.current.onPause();
-  }, []);
 
   const gpInputRef = useRef<HTMLInputElement>(null);
   const [isImporting, setIsImporting] = useState(false);
@@ -538,9 +521,6 @@ export default function TrackTabsModal({
                       : emptyTabTex(ownerTempo)
                   }
                   initialSpeed={practiceRow.tab.playbackSpeed}
-                  // Opened from a song, so playing here counts toward the
-                  // exercise's practice metrics.
-                  track={owner}
                   // Practice first: the source pane is one click away.
                   initialShowSource={false}
                   onSave={(patch) => handleSaveFromPlayer(practiceRow.id, patch)}
@@ -555,7 +535,6 @@ export default function TrackTabsModal({
                   song={practiceRow.song}
                   onUpdate={(patch) => onGpPatch(practiceRow.id, patch)}
                   onSectionsChange={(sections) => onGpSectionsChange?.(practiceRow.id, sections)}
-                  onPlayingChange={handleGpPlayingChange}
                 />
               )}
             </div>

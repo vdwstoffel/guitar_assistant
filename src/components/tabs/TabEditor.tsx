@@ -9,8 +9,6 @@ import PlaybackSpeedControl from "@/components/PlaybackSpeedControl";
 import KeyboardShortcutsHelp from "@/components/KeyboardShortcutsHelp";
 import { TAB_EDITOR_SHORTCUTS } from "./tabEditorShortcuts";
 import { readTempo, setOrInsertTempo, setTempo } from "@/lib/tabscore/commands/tempo";
-import { usePracticeSessionTracker } from "@/hooks/usePracticeSessionTracker";
-import type { TrackableItem } from "@/lib/metrics/playedRef";
 import {
   clampPlaybackSpeed,
   MIN_PLAYBACK_SPEED,
@@ -84,14 +82,6 @@ export interface TabEditorProps {
   initialTex: string;
   /** Stored practice speed as a whole percentage; null means never set. */
   initialSpeed?: number | null;
-  /**
-   * The track this tab belongs to, when the editor is opened from a song.
-   * Drives practice-session tracking, so playing a tab here counts toward
-   * lastPlayedAt the same way playing the audio does. Null from the
-   * standalone /tabs route, which is an authoring surface rather than a
-   * practice one.
-   */
-  track?: TrackableItem | null;
   /** Start with the AlphaTex source pane visible. */
   initialShowSource?: boolean;
   /**
@@ -281,7 +271,6 @@ function loadSourceWidth(): number {
 export default function TabEditor({
   initialTex,
   initialSpeed,
-  track = null,
   initialShowSource = true,
   onSave,
   onPlayingChange,
@@ -360,16 +349,6 @@ export default function TabEditor({
     window.addEventListener("pointerup", onUp);
   };
 
-  // Carried over from the old AlphaTexPlayer this replaced in the track
-  // dialog: without it, practising a tab silently stops counting toward
-  // lastPlayedAt and everything built on it (What to Practice Next,
-  // in-progress state, revisit-tracks).
-  const sessionTracker = usePracticeSessionTracker(track);
-  const sessionTrackerRef = useRef(sessionTracker);
-
-  const handleFinished = useCallback(() => {
-    sessionTrackerRef.current.onFinish();
-  }, []);
   // Mirrors texRef's purpose: performSave is created once and must read the
   // latest speed, not the one that existed at mount.
   const speedRef = useRef(speed);
@@ -469,7 +448,6 @@ export default function TabEditor({
     parsedRef.current = parsed;
     tempoRef.current = tempo;
     repeatCountRef.current = repeatCount;
-    sessionTrackerRef.current = sessionTracker;
     previewNotesRef.current = mix.previewNotes;
     showHelpRef.current = showHelp;
   });
@@ -562,12 +540,7 @@ export default function TabEditor({
       setIsPlaying(playing);
       isPlayingRef.current = playing;
       onPlayingChangeRef.current?.(playing);
-      if (playing) {
-        sessionTrackerRef.current.onPlay();
-        closeMenu();
-      } else {
-        sessionTrackerRef.current.onPause();
-      }
+      if (playing) closeMenu();
     },
     [closeMenu],
   );
@@ -1919,7 +1892,6 @@ export default function TabEditor({
             caret={caret}
             onCaretChange={handleCanvasCaret}
             onPlayingChange={handlePlayingChange}
-            onFinished={handleFinished}
             speed={speed}
             looping={looping}
             volume={mix.volume}
