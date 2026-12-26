@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { ensureBookHasProgress } from "@/lib/bookCursorSync";
+import { prismaBookCursorStore } from "@/lib/bookCursorPrisma";
 import * as path from "path";
 import * as fs from "fs";
 import * as fsp from "fs/promises";
@@ -58,21 +60,29 @@ export async function PATCH(
     const { id } = await params;
     const body: PatchBookBody = await request.json();
 
-    const updatedBook = await prisma.book.update({
-      where: { id },
-      data: {
-        ...(body.inProgress !== undefined && { inProgress: body.inProgress }),
-      },
-      include: {
-        tracks: {
-          orderBy: { trackNumber: "asc" },
-          include: {
-            markers: {
-              orderBy: { timestamp: "asc" },
+    // Starting a book with nothing picked marks its first unfinished
+    // exercise, in the same transaction (lib/bookCursorSync).
+    const updatedBook = await prisma.$transaction(async (tx) => {
+      await tx.book.update({
+        where: { id },
+        data: {
+          ...(body.inProgress !== undefined && { inProgress: body.inProgress }),
+        },
+      });
+      if (body.inProgress === true) await ensureBookHasProgress(prismaBookCursorStore(tx), id);
+      return tx.book.findUniqueOrThrow({
+        where: { id },
+        include: {
+          tracks: {
+            orderBy: { trackNumber: "asc" },
+            include: {
+              markers: {
+                orderBy: { timestamp: "asc" },
+              },
             },
           },
         },
-      },
+      });
     });
 
     return NextResponse.json(updatedBook);

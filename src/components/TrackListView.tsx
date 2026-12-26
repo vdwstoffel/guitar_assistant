@@ -13,6 +13,7 @@ import TrackEditModal from "./modals/TrackEditModal";
 import VideoEditModal from "./modals/VideoEditModal";
 import ChapterEditModal from "./modals/ChapterEditModal";
 import NotesModal from "./modals/NotesModal";
+import { compareTracksInBook, compareVideosInBook } from "@/lib/bookOrder";
 
 const BookCover = memo(function BookCover({ book }: { book: Book }) {
   const [hasError, setHasError] = useState(false);
@@ -1025,7 +1026,7 @@ export default memo(function TrackListView({
             {(uncategorizedExpanded || filterLower) && <div className="flex flex-col gap-1">
               {/* Audio Tracks */}
               {uncategorizedTracks
-                .sort((a, b) => (a.trackNumber || 0) - (b.trackNumber || 0))
+                .sort(compareTracksInBook)
                 .map((track) => (
                   <div
                     key={track.id}
@@ -1255,7 +1256,7 @@ export default memo(function TrackListView({
 
           {/* Videos */}
           {uncategorizedVideos.length > 0 && uncategorizedVideos
-            .sort((a, b) => (a.trackNumber || a.sortOrder) - (b.trackNumber || b.sortOrder))
+            .sort(compareVideosInBook)
             .map((video) => (
                   <div
                     key={video.id}

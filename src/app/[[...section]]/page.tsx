@@ -11,6 +11,23 @@ import { isStandaloneGpSong } from "@/lib/gp/parentLink";
 import { trackTabRows } from "@/lib/gp/trackTabRows";
 import { isVideoOwner, speedLinkApiPath, tabsApiPath, type TabOwner } from "@/lib/tabOwner";
 import { videoForPage, videosOnPage } from "@/lib/video/pageVideo";
+import { createLatestRequest } from "@/lib/latestRequest";
+import {
+  findTrackInBook,
+  findVideoInBook,
+  freshBookDetail,
+  freshTrack,
+  freshVideo,
+  isSelectedRef,
+  panelControls,
+  preferredVideoId,
+  type PracticeSelection,
+} from "@/lib/practice/practiceSelection";
+import { createHomeSelector } from "@/lib/practice/homeSelector";
+import { runHomeAction } from "@/lib/practice/homeActions";
+import type { CursorRef } from "@/lib/bookCursor";
+import type { PracticeBookCard } from "@/lib/practiceBooks";
+import type { PracticeItem } from "@/lib/homeSections";
 import BookVideoSwitch from "@/components/BookVideoSwitch";
 import type { PracticeTabRow } from "@/lib/practiceTabs";
 import AddRecordingButton from "@/components/gp/AddRecordingButton";
@@ -23,7 +40,6 @@ import Fretboard from "@/components/Fretboard";
 import CircleOfFifths from "@/components/CircleOfFifths";
 import ChordBuilder from "@/components/ChordBuilder";
 
-import PdfViewer from "@/components/PdfViewer";
 import Videos from "@/components/Videos";
 import RecordingsView from "@/components/RecordingsView";
 import Tools from "@/components/Tools";
@@ -32,6 +48,10 @@ import SongsSection from "@/components/songs/SongsSection";
 import HomeView from "@/components/HomeView";
 import UploadModal from "@/components/UploadModal";
 import VideoPlayer from "@/components/VideoPlayer";
+import PracticeLayout from "@/components/practice/PracticeLayout";
+import PracticePanel from "@/components/practice/PracticePanel";
+import PlayerDock from "@/components/practice/PlayerDock";
+import MarkersBarFromState from "@/components/practice/MarkersBarFromState";
 import { AuthorSummary, BookSummary, Book, Track, TrackTab, Marker, JamTrack, JamTrackMarker, BookVideo, BookVideoMarker, SearchResultTrack, SearchResultBook, SearchResultJamTrack, SavedLoop, JamTrackLoop, GpSong } from "@/types";
 import { applySavedVolume, clampTrackVolume } from "@/lib/trackVolume";
 import { applySavedPlaybackSpeed, clampPlaybackSpeed } from "@/lib/playbackSpeed";
@@ -44,6 +64,13 @@ import { resolvePageFlip } from "@/lib/pageFlips";
 import { DEFAULT_SPLIT, loadSplit, saveSplit, splitFromPointer } from "@/lib/splitPane";
 
 type Section = 'home' | 'lessons' | 'videos' | 'fretboard' | 'chords' | 'tools' | 'circle' | 'jamtracks' | 'recordings' | 'caged' | 'songs';
+
+/** A book with everything the player needs, straight from the API (no page state touched). */
+async function fetchBookForHome(bookId: string): Promise<Book> {
+  const res = await fetch(`/api/books/${bookId}/detail`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
 
 const getSectionFromPath = (section: string[] | undefined): Section => {
   if (!section || section.length === 0) return 'home';
@@ -270,7 +297,6 @@ export default function Home() {
   // token so Home refetches and the speeds re-sort.
   const [tabsOnHome, setTabsOnHome] = useState(false);
   const [homeRefreshToken, setHomeRefreshToken] = useState(0);
-  const homeTabRequestRef = useRef(0);
   // Whether a Home-opened panel is open right now. Closing it flushes the
   // editor's pending save as it unmounts, and that save can land after the
   // close's own refetch: when a save from Home lands with the panel already
@@ -1000,6 +1026,102 @@ export default function Home() {
     }
   };
 
+  // ── Practising from Home ───────────────────────────────────────────
+  // Home loads an exercise into the same player and panel Lessons uses,
+  // without leaving the page. Each pick fetches its book fresh (a few tens
+  // of milliseconds), so markers, volume or speed changed a moment ago are
+  // never served stale from a copy; the latest click wins if two overlap.
+  // Nothing here touches selectedBookId: an effect on it clears the
+  // selected video, which would undo picking a lesson video on Home.
+  const nextHomeTabs = useMemo(createLatestRequest, []);
+
+  const applyPracticeSelection = useCallback((selection: PracticeSelection, book: Book | null) => {
+    setSelectedBookDetail(book);
+    setCurrentTrack(selection.track);
+    setCurrentAuthorId(selection.track && book ? book.authorId : null);
+    setCurrentBookId(selection.track && book ? book.id : null);
+    setCurrentJamTrackId(null);
+    setSelectedVideo(selection.video);
+    setShowVideo(selection.showVideo);
+    setPdfPath(selection.pdfPath);
+    setPdfPage(selection.pdfPage);
+    lastAutoFlipPage.current = selection.pdfPage;
+  }, []);
+
+  // Picks and ✕ on Home (lib/practice/homeSelector): only the newest lands,
+  // and a row whose exercise is gone refreshes the list.
+  const homeSelector = useMemo(
+    () =>
+      createHomeSelector({
+        fetchBook: fetchBookForHome,
+        apply: applyPracticeSelection,
+        onMissing: () => setHomeRefreshToken((n) => n + 1),
+        onError: (error) => console.error("Failed to load the exercise:", error),
+      }),
+    [applyPracticeSelection],
+  );
+  const handleHomeSelect = (bookId: string, ref: CursorRef) => {
+    homeSelector.select(bookId, ref);
+  };
+  const handleHomeClose = () => homeSelector.close();
+
+  /**
+   * After the server changed a book's progress: swap in its fresh copy where
+   * it is still on screen (the user may have picked another book meanwhile),
+   * and refresh the list.
+   */
+  const refreshHomeBook = async (bookId: string) => {
+    try {
+      const fresh = await fetchBookForHome(bookId);
+      setSelectedBookDetail((prev) => freshBookDetail(prev, fresh));
+      setCurrentTrack((prev) => freshTrack(prev, fresh));
+      setSelectedVideo((prev) => freshVideo(prev, fresh));
+    } catch (error) {
+      console.error("Failed to refresh the book:", error);
+    }
+    setHomeRefreshToken((n) => n + 1);
+  };
+
+  const postHomeAction = (path: string, ref: CursorRef) => () =>
+    fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ref) });
+
+  const handleHomeDone = (bookId: string, ref: CursorRef) =>
+    runHomeAction(postHomeAction("/api/practice/complete", ref), () => refreshHomeBook(bookId));
+
+  const handleHomeStart = (bookId: string, ref: CursorRef) =>
+    runHomeAction(postHomeAction("/api/practice/start", ref), () => refreshHomeBook(bookId));
+
+  const homeIsSelected = useCallback(
+    (ref: CursorRef) => isSelectedRef(currentTrack, selectedVideo, ref),
+    [currentTrack, selectedVideo],
+  );
+
+  /**
+   * Opens an exercise's Guitar Tabs. On Home it docks right, so the list
+   * stays in view, and closing it refreshes the list (speeds may have
+   * moved); in Lessons it docks as it always has.
+   */
+  const openTabsFor = (owner: TabOwner, initialTabId: string | null) => {
+    const onHome = activeSection === 'home';
+    if (onHome) homePanelOpenRef.current = true;
+    setTabsOnHome(onHome);
+    setTabsInitialId(initialTabId);
+    setTabsOwner(owner);
+  };
+
+  /** A tab (or the tab list) of an exercise on Home's list, which need not be the loaded one. */
+  const openHomeTabs = async (bookId: string, ref: CursorRef, initialTabId: string | null) => {
+    const request = nextHomeTabs();
+    try {
+      const book = await fetchBookForHome(bookId);
+      const owner: TabOwner | undefined = ref.kind === "video" ? findVideoInBook(book, ref.id) : findTrackInBook(book, ref.id);
+      if (!owner || !request.isLatest()) return;
+      openTabsFor(owner, initialTabId);
+    } catch (error) {
+      console.error("Failed to open the tab:", error);
+    }
+  };
+
   const handleGoToTabFromHome = async (row: PracticeTabRow) => {
     // A jam track's score already sits beside its recording.
     if (row.jamTrackId) {
@@ -1007,27 +1129,16 @@ export default function Home() {
       return;
     }
     if (!(row.trackId || row.bookVideoId) || !row.bookId) return;
-    // Straight from the API, not fetchBookDetail: that would also change
-    // the Lessons selection. The latest click wins if two overlap.
-    const request = ++homeTabRequestRef.current;
-    try {
-      const res = await fetch(`/api/books/${row.bookId}/detail`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const book: Book = await res.json();
-      // A lesson track's tab or a lesson video's: either opens right here.
-      const owner: TabOwner | undefined = row.bookVideoId
-        ? (book.videos ?? []).find((v) => v.id === row.bookVideoId)
-          ?? book.chapters?.flatMap((ch) => ch.videos ?? []).find((v) => v.id === row.bookVideoId)
-        : book.tracks?.find((t) => t.id === row.trackId)
-          ?? book.chapters?.flatMap((ch) => ch.tracks).find((t) => t.id === row.trackId);
-      if (!owner || request !== homeTabRequestRef.current) return;
-      homePanelOpenRef.current = true;
-      setTabsOnHome(true);
-      setTabsInitialId(row.id);
-      setTabsOwner(owner);
-    } catch (error) {
-      console.error("Failed to open the tab:", error);
-    }
+    const ref: CursorRef = row.bookVideoId ? { kind: "video", id: row.bookVideoId } : { kind: "track", id: row.trackId! };
+    await openHomeTabs(row.bookId, ref, row.id);
+  };
+
+  const handleHomeOpenBook = (book: PracticeBookCard) => {
+    handleGoToTrackFromMetrics(null, null, book.authorId, book.id);
+  };
+
+  const handleHomeGoToOther = (item: PracticeItem) => {
+    handleGoToTrackFromMetrics(item.trackId, item.jamTrackId, item.authorId, item.bookId, item.bookVideoId, item.videoId);
   };
 
   const handleJamTrackSelect = async (jamTrack: JamTrack) => {
@@ -1848,6 +1959,12 @@ export default function Home() {
     setSelectedBookDetail(prev =>
       prev?.id === bookId ? { ...prev, inProgress } : prev
     );
+    // Starting a book with nothing picked marks its first unfinished
+    // exercise on the server: fetch so the list shows it.
+    if (inProgress) {
+      fetchLibrary();
+      if (selectedBookDetail?.id === bookId) fetchBookDetail(bookId);
+    }
   };
 
   const handleTrackComplete = async (trackId: string, completed: boolean) => {
@@ -1866,10 +1983,12 @@ export default function Home() {
     );
     updateTrackInBookDetail(trackId, t => ({ ...t, completed, inProgress: completed ? false : t.inProgress }));
 
-    // If linked to a video, refresh book detail to pick up synced video status
+    // Refresh when the server may have changed other rows too: completing
+    // an exercise in a book being worked through marks the next one in
+    // progress (lib/bookCursorSync), and a linked video follows its track.
     const track = selectedBookDetail?.tracks.find(t => t.id === trackId)
       || selectedBookDetail?.chapters?.flatMap(ch => ch.tracks).find(t => t.id === trackId);
-    if (track?.sourceVideoId && selectedBookDetail) {
+    if ((completed || track?.sourceVideoId) && selectedBookDetail) {
       fetchBookDetail(selectedBookDetail.id);
       fetchLibrary();
     }
@@ -2109,10 +2228,13 @@ export default function Home() {
       completed
     );
 
-    // Refresh book detail to pick up synced track status
-    if (video.extractedTrackId) {
+    // Refresh when the server may have changed other rows too: completing
+    // marks the book's next exercise in progress (lib/bookCursorSync), and
+    // an extracted track follows its video.
+    if (completed || video.extractedTrackId) {
       fetchBookDetail(bookId);
     }
+    if (completed) fetchLibrary();
   };
 
   const handleVideoInProgress = async (bookId: string, videoId: string, inProgress: boolean) => {
@@ -2482,9 +2604,14 @@ export default function Home() {
       : [],
     [selectedBookDetail],
   );
+  // On Home a track's own source video comes first (lib/practice/practiceSelection);
+  // Lessons keeps choosing as it always has.
+  const videoPreferenceId = activeSection === 'home'
+    ? preferredVideoId(selectedVideo, currentTrack)
+    : selectedVideo?.id ?? null;
   const videoToOpen = useMemo(
-    () => videoForPage(bookVideos, pdfPage, selectedVideo?.id ?? null),
-    [bookVideos, pdfPage, selectedVideo?.id],
+    () => videoForPage(bookVideos, pdfPage, videoPreferenceId),
+    [bookVideos, pdfPage, videoPreferenceId],
   );
   const pageVideos = useMemo(() => videosOnPage(bookVideos, pdfPage), [bookVideos, pdfPage]);
   const bookPdfPath = selectedBookDetail?.pdfPath ?? null;
@@ -2496,6 +2623,119 @@ export default function Home() {
     setShowVideo(false);
   }, [selectedBookId]);
 
+
+  // The practice frame's parts, built once and shared by Lessons and Home
+  // (components/practice). Only one of the two sections renders at a time.
+  const practiceItem = currentTrack || currentJamTrack;
+  // Whether the book / video panel is on screen: Lessons shows it once a
+  // book is open, Home always does.
+  const practicePanelShown = activeSection === 'home' || !!selectedBookId;
+  // The exercise loaded on Home, whose tabs the panel's ♫ Tab opens.
+  const homeOwner: TabOwner | null = currentTrack ?? selectedVideo;
+  const panelSwitch = panelControls(activeSection, !!homeOwner, showBookVideoSwitch);
+  const playerDock = (
+    <PlayerDock open={!!practiceItem}>
+      <BottomPlayer
+        track={currentTrack || currentJamTrack}
+        onMarkerAdd={stableOnMarkerAdd}
+        onMarkerUpdate={stableOnMarkerUpdate}
+        onMarkerRename={stableOnMarkerRename}
+        onMarkerDelete={stableOnMarkerDelete}
+        onMarkersClear={stableOnMarkersClear}
+        onLoopSave={stableOnLoopSave}
+        onLoopDelete={stableOnLoopDelete}
+        onVolumeChange={handleTrackVolumeChange}
+        onPlaybackSpeedChange={handleTrackPlaybackSpeedChange}
+        externalMarkersBar={true}
+        onMarkerBarStateChange={setMarkerBarState}
+        onTimeUpdate={stableOnTimeUpdate}
+        onSeekReady={stableOnSeekReady}
+        onTrackTabs={currentTrack ? () => openTabsFor(currentTrack, null) : undefined}
+        onTrackTabOpen={currentTrack ? (id) => openTabsFor(currentTrack, id) : undefined}
+        trackTabRows={currentTabRows}
+        currentPdfPage={pdfPage}
+        onPageFlipAdd={(t, p) => setPageFlipDialog({ open: true, timestamp: t, defaultPage: p })}
+        pageFlips={currentTrack?.pageFlips ?? []}
+        onPageFlipEdit={(id) => {
+          const flip = currentTrack?.pageFlips?.find((f) => f.id === id);
+          if (flip) {
+            setPageFlipDialog({ open: true, timestamp: flip.timestamp, defaultPage: flip.pdfPage, editFlipId: id });
+          }
+        }}
+        onPageFlipDelete={handlePageFlipDelete}
+      />
+    </PlayerDock>
+  );
+  const markersBarHandlers = {
+    onRename: (markerId: string, name: string) => handleMarkerRename(markerId, name),
+    onDelete: (markerId: string) => handleMarkerDelete(markerId),
+    onClearAll: () => {
+      if (currentTrack) handleMarkersClear(currentTrack.id);
+    },
+    onTempoChange: handleTempoChange,
+    pageFlipAnticipation,
+    onPageFlipAnticipationChange: handlePageFlipAnticipationChange,
+  };
+  // Beside the page in fit-to-page mode, else full width under the frame.
+  const fitToPageMarkers = isFitToPage && practiceItem && markerBarState && markerBarState.showMarkers ? (
+    <MarkersBarFromState state={markerBarState} markers={practiceItem.markers} layout="vertical" visible={true} {...markersBarHandlers} />
+  ) : null;
+  const fullWidthMarkers = practiceItem && markerBarState && !(isFitToPage && pdfPath && practicePanelShown) ? (
+    <MarkersBarFromState state={markerBarState} markers={practiceItem.markers} visible={markerBarState.showMarkers} {...markersBarHandlers} />
+  ) : null;
+  const practiceVideo = selectedVideo && showVideo ? (
+    <VideoPlayer
+      video={selectedVideo}
+      markers={selectedVideo.markers ?? []}
+      onAddMarker={(name, timestamp) =>
+        handleVideoMarkerAdd(selectedVideo.bookId, selectedVideo.id, name, timestamp)
+      }
+      onRenameMarker={(markerId, name) =>
+        handleVideoMarkerRename(selectedVideo.bookId, selectedVideo.id, markerId, name)
+      }
+      onDeleteMarker={(markerId) =>
+        handleVideoMarkerDelete(selectedVideo.bookId, selectedVideo.id, markerId)
+      }
+      onClearMarkers={() =>
+        handleVideoMarkersClear(selectedVideo.bookId, selectedVideo.id)
+      }
+      onVolumeChange={(volume) =>
+        handleVideoVolumeChange(selectedVideo.id, volume)
+      }
+      onPlaybackSpeedChange={(speed) =>
+        handleVideoPlaybackSpeedChange(selectedVideo.id, speed)
+      }
+      tabRows={currentVideoTabRows}
+      onTabs={() => openTabsFor(selectedVideo, null)}
+      onTabOpen={(id) => openTabsFor(selectedVideo, id)}
+    />
+  ) : null;
+  const practicePanel = (
+    <PracticePanel
+      switchBar={panelSwitch.showSwitch ? (
+        <BookVideoSwitch
+          showingVideo={!!selectedVideo && showVideo}
+          videoToOpen={videoToOpen}
+          pageVideos={pageVideos}
+          activeVideoId={selectedVideo?.id ?? null}
+          onBook={() => {
+            if (bookPdfPath) handleShowPdf(bookPdfPath);
+            setShowVideo(false);
+          }}
+          onVideo={(video) => {
+            if (video.id !== selectedVideo?.id) handleVideoSelect(video);
+            setShowVideo(true);
+          }}
+          onTabs={panelSwitch.showTabs && homeOwner ? () => openTabsFor(homeOwner, null) : undefined}
+          onClose={panelSwitch.showClose ? handleHomeClose : undefined}
+        />
+      ) : null}
+      videoPlayer={practiceVideo}
+      pdf={pdfPath ? { path: pdfPath, page: pdfPage, onPageChange: setPdfPage, version: pdfVersion, onFitToPageChange: setIsFitToPage } : null}
+      sidebar={fitToPageMarkers}
+      emptyText={activeSection === 'home' ? "Pick a track to practise" : "Select a book with a PDF or jam track with sheets"}
+    />
+  );
 
   return (
     <div className="h-screen flex flex-col bg-gray-900">
@@ -2512,304 +2752,139 @@ export default function Home() {
 
       {/* Section Content */}
       {activeSection === 'home' ? (
-        <HomeView onGoToTrack={handleGoToTrackFromMetrics} onGoToTab={handleGoToTabFromHome} refreshToken={homeRefreshToken} authors={authors} />
-      ) : activeSection === 'lessons' ? (
-        <>
-          <div className="flex flex-col xl:flex-row flex-1 min-h-0">
-            {/* Left side: Content + Player - Full width when no book selected, 50% on xl+ when book open */}
-            <div className={`w-full ${selectedBookId ? `${listPaneWidth} xl:border-r border-gray-700` : ''} flex flex-col min-w-0`}>
-              {/* Main Content Area */}
-              <div className="flex-1 min-h-0">
-                {selectedBookId && !selectedBookDetail ? (
-                  <div className="h-full flex items-center justify-center bg-gray-900">
-                    <div className="w-8 h-8 border-4 border-gray-600 border-t-gray-400 rounded-full animate-spin"></div>
-                  </div>
-                ) : selectedBookDetail && selectedAuthor ? (
-                  <TrackListView
-                    author={selectedAuthor}
-                    book={selectedBookDetail}
-                    currentTrack={currentTrack}
-                    selectedVideo={selectedVideo}
-                    showVideo={showVideo}
-                    onTrackSelect={handleTrackSelect}
-                    onVideoSelect={handleVideoSelect}
-                    onToggleVideo={() => setShowVideo(!showVideo)}
-                    onBack={returnToBookGrid}
-                    onBookUpdate={handleBookUpdate}
-                    onCoverUpload={handleCoverUpload}
-                    onCoverUploadFromUrl={handleCoverUploadFromUrl}
-                    onCoverDelete={handleCoverDelete}
-                    onBookDelete={handleBookDelete}
-                    onBookResetProgress={handleBookResetProgress}
-                    onTrackUpdate={handleMetadataUpdate}
-                    onTrackComplete={handleTrackComplete}
-                    onTrackInProgress={handleTrackInProgress}
-                    onTrackFavorite={handleTrackFavorite}
-                    onBookInProgress={handleBookInProgress}
-                    onShowPdf={handleShowPdf}
-                    onPdfUpload={handlePdfUpload}
-                    onPdfDelete={handlePdfDelete}
-                    onPdfConvert={handlePdfConvert}
-                    currentPdfPage={pdfPage}
-                    onAssignPdfPage={handleAssignPdfPage}
-                    onVideoUpload={handleVideoUpload}
-                    onVideoDelete={handleVideoDelete}
-                    onVideoUpdate={handleVideoUpdate}
-                    onVideoComplete={handleVideoComplete}
-                    onVideoInProgress={handleVideoInProgress}
-                    onTrackNotesUpdate={handleTrackNotesUpdate}
-                    onVideoNotesUpdate={handleVideoNotesUpdate}
-                    onAudioUpload={handleAudioUploadForBook}
-                    onLibraryRefresh={fetchLibrary}
-                    onExtractAudio={handleExtractAudio}
-                    extractingVideoId={extractingVideoId}
-                    videoTabRows={videoTabRows}
-                    onVideoTabs={handleVideoTabs}
-                  />
-                ) : (
-                  <BookGrid
-                    books={allBooks}
-                    onBookSelect={handleBookSelect}
-                    onScan={handleScan}
-                    onUploadClick={() => setIsUploadModalOpen(true)}
-                    isScanning={isScanning}
-                    isUploading={isUploading}
-                  />
-                )}
-              </div>
-
-              {/* Bottom Player - Collapses when no track selected */}
-              <div
-                className={`shrink-0 overflow-hidden transition-all duration-300 ease-in-out ${
-                  currentTrack || currentJamTrack
-                    ? "h-[30vh] min-h-55 max-h-80"
-                    : "h-0 min-h-0 max-h-0"
-                }`}
-              >
-                <BottomPlayer
-                  track={currentTrack || currentJamTrack}
-                  onMarkerAdd={stableOnMarkerAdd}
-                  onMarkerUpdate={stableOnMarkerUpdate}
-                  onMarkerRename={stableOnMarkerRename}
-                  onMarkerDelete={stableOnMarkerDelete}
-                  onMarkersClear={stableOnMarkersClear}
-                  onLoopSave={stableOnLoopSave}
-                  onLoopDelete={stableOnLoopDelete}
-                  onVolumeChange={handleTrackVolumeChange}
-                  onPlaybackSpeedChange={handleTrackPlaybackSpeedChange}
-                  externalMarkersBar={true}
-                  onMarkerBarStateChange={setMarkerBarState}
-                  onTimeUpdate={stableOnTimeUpdate}
-                  onSeekReady={stableOnSeekReady}
-                  onTrackTabs={currentTrack ? () => { setTabsOnHome(false); setTabsInitialId(null); setTabsOwner(currentTrack); } : undefined}
-                  onTrackTabOpen={currentTrack ? (id) => { setTabsOnHome(false); setTabsInitialId(id); setTabsOwner(currentTrack); } : undefined}
-                  trackTabRows={currentTabRows}
-                  currentPdfPage={pdfPage}
-                  onPageFlipAdd={(t, p) => setPageFlipDialog({ open: true, timestamp: t, defaultPage: p })}
-                  pageFlips={currentTrack?.pageFlips ?? []}
-                  onPageFlipEdit={(id) => {
-                    const flip = currentTrack?.pageFlips?.find((f) => f.id === id);
-                    if (flip) {
-                      setPageFlipDialog({ open: true, timestamp: flip.timestamp, defaultPage: flip.pdfPage, editFlipId: id });
-                    }
-                  }}
-                  onPageFlipDelete={handlePageFlipDelete}
-                />
-              </div>
-            </div>
-
-            {/* PDF/Video Panel - Hidden on mobile and when no book selected, visible on xl+ */}
-            <div className={`${selectedBookId ? `hidden xl:flex ${pdfPaneWidth}` : 'hidden'} relative flex-col`}>
-              {showBookVideoSwitch && (
-                <BookVideoSwitch
-                  showingVideo={!!selectedVideo && showVideo}
-                  videoToOpen={videoToOpen}
-                  pageVideos={pageVideos}
-                  activeVideoId={selectedVideo?.id ?? null}
-                  onBook={() => {
-                    handleShowPdf(bookPdfPath!);
-                    setShowVideo(false);
-                  }}
-                  onVideo={(video) => {
-                    if (video.id !== selectedVideo?.id) handleVideoSelect(video);
-                    setShowVideo(true);
-                  }}
-                />
-              )}
-              {selectedVideo && showVideo ? (
-                /* Video Player - Full Height */
-                <div className="flex-1 overflow-hidden">
-                  <VideoPlayer
-                    video={selectedVideo}
-                    markers={selectedVideo.markers ?? []}
-                    onAddMarker={(name, timestamp) =>
-                      handleVideoMarkerAdd(selectedVideo.bookId, selectedVideo.id, name, timestamp)
-                    }
-                    onRenameMarker={(markerId, name) =>
-                      handleVideoMarkerRename(selectedVideo.bookId, selectedVideo.id, markerId, name)
-                    }
-                    onDeleteMarker={(markerId) =>
-                      handleVideoMarkerDelete(selectedVideo.bookId, selectedVideo.id, markerId)
-                    }
-                    onClearMarkers={() =>
-                      handleVideoMarkersClear(selectedVideo.bookId, selectedVideo.id)
-                    }
-                    onVolumeChange={(volume) =>
-                      handleVideoVolumeChange(selectedVideo.id, volume)
-                    }
-                    onPlaybackSpeedChange={(speed) =>
-                      handleVideoPlaybackSpeedChange(selectedVideo.id, speed)
-                    }
-                    tabRows={currentVideoTabRows}
-                    onTabs={() => { setTabsOnHome(false); setTabsInitialId(null); setTabsOwner(selectedVideo); }}
-                    onTabOpen={(id) => { setTabsOnHome(false); setTabsInitialId(id); setTabsOwner(selectedVideo); }}
-                  />
-                </div>
-              ) : pdfPath ? (
-                <div className="flex flex-1 min-h-0">
-                  <div className="flex-1 min-w-0">
-                    <PdfViewer
-                      pdfPath={pdfPath}
-                      currentPage={pdfPage}
-                      onPageChange={setPdfPage}
-                      version={pdfVersion}
-                      onFitToPageChange={setIsFitToPage}
-                    />
-                  </div>
-                  {/* Markers Sidebar - shown next to PDF in fit-to-page mode */}
-                  {isFitToPage && (currentTrack || currentJamTrack) && markerBarState && markerBarState.showMarkers && (
-                    <div className="w-64 border-l border-gray-700 bg-gray-900 flex flex-col overflow-hidden">
-                      <MarkersBar
-                        markers={(currentTrack || currentJamTrack)!.markers}
-                        visible={true}
-                        layout="vertical"
-                        leadIn={markerBarState.leadIn}
-                        editingMarkerId={markerBarState.editingMarkerId}
-                        editingMarkerName={markerBarState.editingMarkerName}
-                        currentTime={markerBarState.currentTime}
-                        onLeadInChange={markerBarState.setLeadIn}
-                        onAddMarker={markerBarState.addMarker}
-                        onJumpToMarker={markerBarState.jumpToMarker}
-                        onStartEdit={(id, name) => {
-                          markerBarState.setEditingMarkerId(id);
-                          markerBarState.setEditingMarkerName(name);
-                        }}
-                        onEditNameChange={markerBarState.setEditingMarkerName}
-                        onSaveEdit={(markerId, name) => {
-                          handleMarkerRename(markerId, name);
-                          markerBarState.setEditingMarkerId(null);
-                        }}
-                        onCancelEdit={() => markerBarState.setEditingMarkerId(null)}
-                        onDelete={(markerId) => handleMarkerDelete(markerId)}
-                        onClearAll={() => {
-                          if (currentTrack) handleMarkersClear(currentTrack.id);
-                        }}
-                        formatTime={markerBarState.formatTime}
-                        isCountingIn={markerBarState.isCountingIn}
-                        currentCountInBeat={markerBarState.currentCountInBeat}
-                        totalCountInBeats={markerBarState.totalCountInBeats}
-                        trackTempo={markerBarState.trackTempo}
-                        trackTimeSignature={markerBarState.trackTimeSignature}
-                        onTempoChange={handleTempoChange}
-                        pageFlipAnticipation={pageFlipAnticipation}
-                        onPageFlipAnticipationChange={handlePageFlipAnticipationChange}
-                      />
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="h-full flex items-center justify-center bg-gray-900 text-gray-500">
-                  <div className="text-center">
-                    <svg className="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                    <p className="text-lg">Select a book with a PDF or jam track with sheets</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Markers Bar - Spans full width underneath (hidden when markers shown in sidebar) */}
-          {(currentTrack || currentJamTrack) && markerBarState && !(isFitToPage && pdfPath && selectedBookId) && (
-            <MarkersBar
-              markers={(currentTrack || currentJamTrack)!.markers}
-              visible={markerBarState.showMarkers}
-              leadIn={markerBarState.leadIn}
-              editingMarkerId={markerBarState.editingMarkerId}
-              editingMarkerName={markerBarState.editingMarkerName}
-              currentTime={markerBarState.currentTime}
-              onLeadInChange={markerBarState.setLeadIn}
-              onAddMarker={markerBarState.addMarker}
-              onJumpToMarker={markerBarState.jumpToMarker}
-              onStartEdit={(id, name) => {
-                markerBarState.setEditingMarkerId(id);
-                markerBarState.setEditingMarkerName(name);
-              }}
-              onEditNameChange={markerBarState.setEditingMarkerName}
-              onSaveEdit={(markerId, name) => {
-                handleMarkerRename(markerId, name);
-                markerBarState.setEditingMarkerId(null);
-              }}
-              onCancelEdit={() => markerBarState.setEditingMarkerId(null)}
-              onDelete={(markerId) => handleMarkerDelete(markerId)}
-              onClearAll={() => {
-                if (currentTrack) handleMarkersClear(currentTrack.id);
-              }}
-              formatTime={markerBarState.formatTime}
-              isCountingIn={markerBarState.isCountingIn}
-              currentCountInBeat={markerBarState.currentCountInBeat}
-              totalCountInBeats={markerBarState.totalCountInBeats}
-              trackTempo={markerBarState.trackTempo}
-              trackTimeSignature={markerBarState.trackTimeSignature}
-              onTempoChange={handleTempoChange}
-              pageFlipAnticipation={pageFlipAnticipation}
-              onPageFlipAnticipationChange={handlePageFlipAnticipationChange}
+        <PracticeLayout
+          list={
+            <HomeView
+              refreshToken={homeRefreshToken}
+              openBookId={selectedBookDetail?.id ?? null}
+              isSelected={homeIsSelected}
+              onSelect={handleHomeSelect}
+              onDone={handleHomeDone}
+              onStart={handleHomeStart}
+              onGoToTab={handleGoToTabFromHome}
+              onOpenBook={handleHomeOpenBook}
+              onGoToOther={handleHomeGoToOther}
             />
-          )}
-
-          {/* Mobile Bottom Navigation - Only visible on mobile */}
-          <div className="xl:hidden fixed bottom-0 left-0 right-0 bg-gray-800 border-t border-gray-700 z-30 safe-area-inset-bottom">
-            <div className="flex">
-              <button
-                className={`flex-1 flex flex-col items-center justify-center py-3 gap-1 ${
-                  mobileView === 'library' ? 'text-blue-400' : 'text-gray-400'
-                }`}
-                onClick={() => setMobileView('library')}
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7h18M3 12h18M3 17h18" />
-                </svg>
-                <span className="text-xs">Lessons</span>
-              </button>
-              <button
-                className={`flex-1 flex flex-col items-center justify-center py-3 gap-1 ${
-                  mobileView === 'player' ? 'text-blue-400' : 'text-gray-400'
-                } ${!currentTrack && !currentJamTrack ? 'opacity-50' : ''}`}
-                onClick={() => currentTrack || currentJamTrack ? setMobileView('player') : null}
-                disabled={!currentTrack && !currentJamTrack}
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span className="text-xs">Player</span>
-              </button>
-              <button
-                className={`flex-1 flex flex-col items-center justify-center py-3 gap-1 ${
-                  mobileView === 'pdf' ? 'text-blue-400' : 'text-gray-400'
-                } ${!pdfPath ? 'opacity-50' : ''}`}
-                onClick={() => pdfPath ? setMobileView('pdf') : null}
-                disabled={!pdfPath}
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-                <span className="text-xs">PDF</span>
-              </button>
-            </div>
-          </div>
-        </>
+          }
+          player={playerDock}
+          panel={practicePanel}
+          listWidthClass={`${listPaneWidth} xl:border-r border-gray-700`}
+          panelWidthClass={pdfPaneWidth}
+          markersBar={fullWidthMarkers}
+        />
+      ) : activeSection === 'lessons' ? (
+        <PracticeLayout
+          list={
+            <>
+              {selectedBookId && !selectedBookDetail ? (
+                <div className="h-full flex items-center justify-center bg-gray-900">
+                  <div className="w-8 h-8 border-4 border-gray-600 border-t-gray-400 rounded-full animate-spin"></div>
+                </div>
+              ) : selectedBookDetail && selectedAuthor ? (
+                <TrackListView
+                  author={selectedAuthor}
+                  book={selectedBookDetail}
+                  currentTrack={currentTrack}
+                  selectedVideo={selectedVideo}
+                  showVideo={showVideo}
+                  onTrackSelect={handleTrackSelect}
+                  onVideoSelect={handleVideoSelect}
+                  onToggleVideo={() => setShowVideo(!showVideo)}
+                  onBack={returnToBookGrid}
+                  onBookUpdate={handleBookUpdate}
+                  onCoverUpload={handleCoverUpload}
+                  onCoverUploadFromUrl={handleCoverUploadFromUrl}
+                  onCoverDelete={handleCoverDelete}
+                  onBookDelete={handleBookDelete}
+                  onBookResetProgress={handleBookResetProgress}
+                  onTrackUpdate={handleMetadataUpdate}
+                  onTrackComplete={handleTrackComplete}
+                  onTrackInProgress={handleTrackInProgress}
+                  onTrackFavorite={handleTrackFavorite}
+                  onBookInProgress={handleBookInProgress}
+                  onShowPdf={handleShowPdf}
+                  onPdfUpload={handlePdfUpload}
+                  onPdfDelete={handlePdfDelete}
+                  onPdfConvert={handlePdfConvert}
+                  currentPdfPage={pdfPage}
+                  onAssignPdfPage={handleAssignPdfPage}
+                  onVideoUpload={handleVideoUpload}
+                  onVideoDelete={handleVideoDelete}
+                  onVideoUpdate={handleVideoUpdate}
+                  onVideoComplete={handleVideoComplete}
+                  onVideoInProgress={handleVideoInProgress}
+                  onTrackNotesUpdate={handleTrackNotesUpdate}
+                  onVideoNotesUpdate={handleVideoNotesUpdate}
+                  onAudioUpload={handleAudioUploadForBook}
+                  onLibraryRefresh={fetchLibrary}
+                  onExtractAudio={handleExtractAudio}
+                  extractingVideoId={extractingVideoId}
+                  videoTabRows={videoTabRows}
+                  onVideoTabs={handleVideoTabs}
+                />
+              ) : (
+                <BookGrid
+                  books={allBooks}
+                  onBookSelect={handleBookSelect}
+                  onScan={handleScan}
+                  onUploadClick={() => setIsUploadModalOpen(true)}
+                  isScanning={isScanning}
+                  isUploading={isUploading}
+                />
+              )}
+            </>
+          }
+          player={playerDock}
+          panel={selectedBookId ? practicePanel : null}
+          listWidthClass={selectedBookId ? `${listPaneWidth} xl:border-r border-gray-700` : ''}
+          panelWidthClass={pdfPaneWidth}
+          markersBar={fullWidthMarkers}
+          footer={
+            <>
+              {/* Mobile Bottom Navigation - Only visible on mobile */}
+              <div className="xl:hidden fixed bottom-0 left-0 right-0 bg-gray-800 border-t border-gray-700 z-30 safe-area-inset-bottom">
+                <div className="flex">
+                  <button
+                    className={`flex-1 flex flex-col items-center justify-center py-3 gap-1 ${
+                      mobileView === 'library' ? 'text-blue-400' : 'text-gray-400'
+                    }`}
+                    onClick={() => setMobileView('library')}
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7h18M3 12h18M3 17h18" />
+                    </svg>
+                    <span className="text-xs">Lessons</span>
+                  </button>
+                  <button
+                    className={`flex-1 flex flex-col items-center justify-center py-3 gap-1 ${
+                      mobileView === 'player' ? 'text-blue-400' : 'text-gray-400'
+                    } ${!currentTrack && !currentJamTrack ? 'opacity-50' : ''}`}
+                    onClick={() => currentTrack || currentJamTrack ? setMobileView('player') : null}
+                    disabled={!currentTrack && !currentJamTrack}
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span className="text-xs">Player</span>
+                  </button>
+                  <button
+                    className={`flex-1 flex flex-col items-center justify-center py-3 gap-1 ${
+                      mobileView === 'pdf' ? 'text-blue-400' : 'text-gray-400'
+                    } ${!pdfPath ? 'opacity-50' : ''}`}
+                    onClick={() => pdfPath ? setMobileView('pdf') : null}
+                    disabled={!pdfPath}
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    <span className="text-xs">PDF</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          }
+        />
       ) : activeSection === 'jamtracks' ? (
         <div className="flex h-full overflow-hidden" ref={jamSplitRef}>
           {/* Left side: track list (top) stacked over the waveform (bottom) */}

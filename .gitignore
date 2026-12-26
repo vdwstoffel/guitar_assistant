@@ -64,3 +64,6 @@ next-env.d.ts
 
 /test_files
 /docs
+
+# brainstorm mockups
+.superpowers/

@@ -1,0 +1,123 @@
+import {
+  bookPracticeState,
+  orderBookItems,
+  type CursorItem,
+  type CursorKind,
+  type CursorTrack,
+  type CursorVideo,
+} from "@/lib/bookCursor";
+import { practiceTabRefs, type PracticeTabRef } from "@/lib/practiceTabs";
+
+/**
+ * What Home's list shows for each book being worked through (GET
+ * /api/practice-books): its Now and Revise items, or the item a Start button
+ * would pick, or that it is complete. The route loads the rows; this turns
+ * them into the card, so the shaping is tested without the database.
+ */
+
+/** A Now or Revise row: enough to label it, open its tabs, and select it. */
+export interface PracticeEntry {
+  kind: CursorKind;
+  id: string;
+  title: string;
+  pdfPage: number | null;
+  tabs: PracticeTabRef[];
+  lastPracticed: string | null;
+}
+
+export interface PracticeBookCard {
+  id: string;
+  name: string;
+  authorId: string;
+  authorName: string;
+  coverTrackPath: string | null;
+  customCoverPath: string | null;
+  completedCount: number;
+  totalCount: number;
+  now: PracticeEntry | null;
+  revise: PracticeEntry | null;
+  startTarget: { kind: CursorKind; id: string; title: string } | null;
+  complete: boolean;
+}
+
+type ScoredTab = { id: string; name: string; playbackSpeed: number | null; sortOrder: number };
+type GpTab = { id: string; title: string; playbackSpeed: number | null; createdAt: Date | string };
+
+export interface PracticeSourceTrack extends CursorTrack {
+  pdfPage: number | null;
+  lastPlayedAt: Date | string | null;
+  /** When the video this track's audio came from was last played, if it has one. */
+  sourceVideoLastPlayedAt: Date | string | null;
+  tabs: ScoredTab[];
+  gpTabs: GpTab[];
+}
+
+export interface PracticeSourceVideo extends CursorVideo {
+  pdfPage: number | null;
+  lastPlayedAt: Date | string | null;
+  tabs: ScoredTab[];
+  gpTabs: GpTab[];
+}
+
+export interface PracticeSourceBook {
+  id: string;
+  name: string;
+  authorId: string;
+  authorName: string;
+  coverPath: string | null;
+  firstTrackPath: string | null;
+  chapters: { sortOrder: number; tracks: PracticeSourceTrack[]; videos: PracticeSourceVideo[] }[];
+  tracks: PracticeSourceTrack[];
+  videos: PracticeSourceVideo[];
+}
+
+const iso = (d: Date | string | null): string | null => (d === null ? null : new Date(d).toISOString());
+
+/** The later of two play times — a track and the video its audio came from count as one exercise. */
+function later(a: Date | string | null, b: Date | string | null): string | null {
+  if (a === null || b === null) return iso(a ?? b);
+  return new Date(a).getTime() >= new Date(b).getTime() ? iso(a) : iso(b);
+}
+
+export function shapePracticeBook(src: PracticeSourceBook): PracticeBookCard {
+  const items = orderBookItems(src);
+  const state = bookPracticeState(items);
+
+  const tracks = new Map([...src.tracks, ...src.chapters.flatMap((ch) => ch.tracks)].map((t) => [t.id, t]));
+  const videos = new Map([...src.videos, ...src.chapters.flatMap((ch) => ch.videos)].map((v) => [v.id, v]));
+
+  const entry = (item: CursorItem | null): PracticeEntry | null => {
+    if (!item) return null;
+    if (item.kind === "track") {
+      const t = tracks.get(item.id)!;
+      return {
+        kind: "track", id: t.id, title: t.title, pdfPage: t.pdfPage,
+        tabs: practiceTabRefs(t.tabs, t.gpTabs),
+        lastPracticed: later(t.lastPlayedAt, t.sourceVideoLastPlayedAt),
+      };
+    }
+    const v = videos.get(item.id)!;
+    return {
+      kind: "video", id: v.id, title: item.title, pdfPage: v.pdfPage,
+      tabs: practiceTabRefs(v.tabs, v.gpTabs),
+      lastPracticed: iso(v.lastPlayedAt),
+    };
+  };
+
+  return {
+    id: src.id,
+    name: src.name,
+    authorId: src.authorId,
+    authorName: src.authorName,
+    coverTrackPath: src.firstTrackPath,
+    customCoverPath: src.coverPath,
+    completedCount: items.filter((i) => i.completed).length,
+    totalCount: items.length,
+    now: entry(state.now),
+    revise: entry(state.revise),
+    startTarget: state.startTarget
+      ? { kind: state.startTarget.kind, id: state.startTarget.id, title: state.startTarget.title }
+      : null,
+    complete: state.complete,
+  };
+}

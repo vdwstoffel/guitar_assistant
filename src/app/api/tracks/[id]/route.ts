@@ -5,6 +5,8 @@ import * as fs from "fs";
 import NodeID3 from "node-id3";
 import { WaveFile } from "wavefile";
 import { File as TagFile } from "node-taglib-sharp";
+import { advanceAfterCompletion } from "@/lib/bookCursorSync";
+import { prismaBookCursorStore } from "@/lib/bookCursorPrisma";
 
 const MUSIC_DIR = process.env.MUSIC_DIR || "./music";
 
@@ -101,35 +103,43 @@ export async function PATCH(
       data.notes = body.notes;
     }
 
-    const updatedTrack = await prisma.track.update({
-      where: { id },
-      data,
-      select: {
-        id: true, title: true, trackNumber: true, filePath: true, duration: true,
-        bookId: true, chapterId: true, sortOrder: true, pdfPage: true,
-        completed: true, inProgress: true, favorite: true, tempo: true,
-        timeSignature: true, playbackSpeed: true, linkSpeedToTabs: true,
-        volume: true, lufs: true, notes: true, sourceVideoId: true,
-      },
-    });
+    // One transaction: the track, its linked video, and — when this completes
+    // an exercise in a book being worked through — the next one marked in
+    // progress (lib/bookCursorSync).
+    const updatedTrack = await prisma.$transaction(async (tx) => {
+      const track = await tx.track.update({
+        where: { id },
+        data,
+        select: {
+          id: true, title: true, trackNumber: true, filePath: true, duration: true,
+          bookId: true, chapterId: true, sortOrder: true, pdfPage: true,
+          completed: true, inProgress: true, favorite: true, tempo: true,
+          timeSignature: true, playbackSpeed: true, linkSpeedToTabs: true,
+          volume: true, lufs: true, notes: true, sourceVideoId: true,
+        },
+      });
 
-    // Sync status to linked video if exists
-    if (updatedTrack.sourceVideoId && (data.completed !== undefined || data.inProgress !== undefined)) {
-      const videoData: { completed?: boolean; completedAt?: Date | null; inProgress?: boolean } = {};
-      if (data.completed !== undefined) {
-        videoData.completed = data.completed;
-        videoData.completedAt = data.completed ? new Date() : null;
-        if (data.completed) videoData.inProgress = false;
+      // Sync status to linked video if exists
+      if (track.sourceVideoId && (data.completed !== undefined || data.inProgress !== undefined)) {
+        const videoData: { completed?: boolean; completedAt?: Date | null; inProgress?: boolean } = {};
+        if (data.completed !== undefined) {
+          videoData.completed = data.completed;
+          videoData.completedAt = data.completed ? new Date() : null;
+          if (data.completed) videoData.inProgress = false;
+        }
+        if (data.inProgress !== undefined) {
+          videoData.inProgress = data.inProgress;
+          if (data.inProgress) videoData.completed = false;
+        }
+        // updateMany: a deleted video is no error, and a throw would abort the transaction.
+        await tx.bookVideo.updateMany({ where: { id: track.sourceVideoId }, data: videoData });
       }
-      if (data.inProgress !== undefined) {
-        videoData.inProgress = data.inProgress;
-        if (data.inProgress) videoData.completed = false;
+
+      if (body.completed === true) {
+        await advanceAfterCompletion(prismaBookCursorStore(tx), { kind: "track", id });
       }
-      await prisma.bookVideo.update({
-        where: { id: updatedTrack.sourceVideoId },
-        data: videoData,
-      }).catch(() => {}); // Ignore if video was deleted
-    }
+      return track;
+    });
 
     return NextResponse.json(updatedTrack);
   } catch (error) {

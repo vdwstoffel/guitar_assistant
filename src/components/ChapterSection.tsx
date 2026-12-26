@@ -6,6 +6,7 @@ import InProgressIndicator from "./InProgressIndicator";
 import VideoRowTabs from "./VideoRowTabs";
 import type { TrackTabRow } from "@/lib/gp/trackTabRows";
 import { formatDuration } from "@/lib/formatting";
+import { compareTracksInBook, compareVideosInBook } from "@/lib/bookOrder";
 
 interface ChapterSectionProps {
   chapter: Chapter;
@@ -115,7 +116,7 @@ export default memo(function ChapterSection({
     const filtered = filterLower
       ? chapter.tracks.filter(t => t.title.toLowerCase().includes(filterLower))
       : chapter.tracks;
-    return [...filtered].sort((a, b) => (a.trackNumber || 0) - (b.trackNumber || 0));
+    return [...filtered].sort(compareTracksInBook);
   }, [chapter.tracks, mediaFilter, filterLower]);
 
   const sortedVideos = useMemo(() => {
@@ -123,7 +124,7 @@ export default memo(function ChapterSection({
     const filtered = filterLower
       ? chapter.videos.filter(v => (v.title || v.filename).toLowerCase().includes(filterLower))
       : chapter.videos;
-    return [...filtered].sort((a, b) => (a.trackNumber || a.sortOrder || 0) - (b.trackNumber || b.sortOrder || 0));
+    return [...filtered].sort(compareVideosInBook);
   }, [chapter.videos, mediaFilter, filterLower]);
 
   // Build lookup maps from ALL chapter tracks/videos (not filtered ones)

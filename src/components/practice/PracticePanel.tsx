@@ -1,0 +1,55 @@
+import type { ReactNode } from "react";
+import PdfViewer from "@/components/PdfViewer";
+
+interface PracticePanelProps {
+  /** The Book | Video switch, drawn over the top-left corner. */
+  switchBar: ReactNode | null;
+  /** The lesson video, when it is the one on screen. */
+  videoPlayer: ReactNode | null;
+  pdf: {
+    path: string;
+    page: number;
+    onPageChange: (page: number) => void;
+    version: number;
+    onFitToPageChange: (fitToPage: boolean) => void;
+  } | null;
+  /** The markers column beside the page in fit-to-page mode. */
+  sidebar: ReactNode | null;
+  emptyText: string;
+}
+
+/** The right-hand practice panel: the lesson video, else the book's page, else a hint. */
+export default function PracticePanel({ switchBar, videoPlayer, pdf, sidebar, emptyText }: PracticePanelProps) {
+  return (
+    <>
+      {switchBar}
+      {videoPlayer ? (
+        <div className="flex-1 overflow-hidden">{videoPlayer}</div>
+      ) : pdf ? (
+        <div className="flex flex-1 min-h-0">
+          <div className="flex-1 min-w-0">
+            <PdfViewer
+              pdfPath={pdf.path}
+              currentPage={pdf.page}
+              onPageChange={pdf.onPageChange}
+              version={pdf.version}
+              onFitToPageChange={pdf.onFitToPageChange}
+            />
+          </div>
+          {sidebar && (
+            <div className="w-64 border-l border-gray-700 bg-gray-900 flex flex-col overflow-hidden">{sidebar}</div>
+          )}
+        </div>
+      ) : (
+        <div className="h-full flex items-center justify-center bg-gray-900 text-gray-500">
+          <div className="text-center">
+            <svg className="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <p className="text-lg">{emptyText}</p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

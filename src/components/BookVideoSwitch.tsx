@@ -13,6 +13,10 @@ interface BookVideoSwitchProps {
   activeVideoId: string | null;
   onBook: () => void;
   onVideo: (video: BookVideo) => void;
+  /** Home only: open the selected exercise's tabs (adds a "♫ Tab" button). */
+  onTabs?: () => void;
+  /** Home only: put the exercise away (adds a ✕). */
+  onClose?: () => void;
 }
 
 const label = (v: BookVideo) => v.title ?? v.filename;
@@ -30,6 +34,8 @@ export default function BookVideoSwitch({
   activeVideoId,
   onBook,
   onVideo,
+  onTabs,
+  onClose,
 }: BookVideoSwitchProps) {
   const segment = (active: boolean) =>
     `flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -82,6 +88,24 @@ export default function BookVideoSwitch({
             </option>
           ))}
         </select>
+      )}
+      {onTabs && (
+        <button onClick={onTabs} className={segment(false)} title="Open this exercise's tabs">
+          <span aria-hidden>♫</span>
+          Tab
+        </button>
+      )}
+      {onClose && (
+        <button
+          onClick={onClose}
+          aria-label="Close"
+          title="Put this exercise away"
+          className="flex items-center px-2 py-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-700 transition-colors"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
       )}
     </div>
   );

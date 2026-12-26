@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import * as fs from "fs";
 import * as path from "path";
 import { prisma } from "@/lib/prisma";
+import { advanceAfterCompletion } from "@/lib/bookCursorSync";
+import { prismaBookCursorStore } from "@/lib/bookCursorPrisma";
 
 const MUSIC_DIR = process.env.MUSIC_DIR || "./music";
 
@@ -164,37 +166,47 @@ export async function PUT(
       updateData.notes = notes;
     }
 
-    const updatedVideo = await prisma.bookVideo.update({
-      where: { id: videoId },
-      data: updateData,
-    });
-
-    // Sync title and status to linked extracted track if exists
-    if (updateData.title !== undefined || updateData.completed !== undefined || updateData.inProgress !== undefined) {
-      const linkedTrack = await prisma.track.findUnique({
-        where: { sourceVideoId: videoId },
-        select: { id: true },
+    // One transaction: the video, its extracted track, and — when this
+    // completes an exercise in a book being worked through — the next one
+    // marked in progress (lib/bookCursorSync).
+    const updatedVideo = await prisma.$transaction(async (tx) => {
+      const updated = await tx.bookVideo.update({
+        where: { id: videoId },
+        data: updateData,
       });
-      if (linkedTrack) {
-        const trackData: { title?: string; completed?: boolean; completedAt?: Date | null; inProgress?: boolean } = {};
-        if (updateData.title !== undefined && updateData.title !== null) {
-          trackData.title = updateData.title;
-        }
-        if (updateData.completed !== undefined) {
-          trackData.completed = updateData.completed;
-          trackData.completedAt = updateData.completed ? new Date() : null;
-          if (updateData.completed) trackData.inProgress = false;
-        }
-        if (updateData.inProgress !== undefined) {
-          trackData.inProgress = updateData.inProgress;
-          if (updateData.inProgress) trackData.completed = false;
-        }
-        await prisma.track.update({
-          where: { id: linkedTrack.id },
-          data: trackData,
+
+      // Sync title and status to linked extracted track if exists
+      if (updateData.title !== undefined || updateData.completed !== undefined || updateData.inProgress !== undefined) {
+        const linkedTrack = await tx.track.findUnique({
+          where: { sourceVideoId: videoId },
+          select: { id: true },
         });
+        if (linkedTrack) {
+          const trackData: { title?: string; completed?: boolean; completedAt?: Date | null; inProgress?: boolean } = {};
+          if (updateData.title !== undefined && updateData.title !== null) {
+            trackData.title = updateData.title;
+          }
+          if (updateData.completed !== undefined) {
+            trackData.completed = updateData.completed;
+            trackData.completedAt = updateData.completed ? new Date() : null;
+            if (updateData.completed) trackData.inProgress = false;
+          }
+          if (updateData.inProgress !== undefined) {
+            trackData.inProgress = updateData.inProgress;
+            if (updateData.inProgress) trackData.completed = false;
+          }
+          await tx.track.update({
+            where: { id: linkedTrack.id },
+            data: trackData,
+          });
+        }
       }
-    }
+
+      if (completed === true) {
+        await advanceAfterCompletion(prismaBookCursorStore(tx), { kind: "video", id: videoId });
+      }
+      return updated;
+    });
 
     return NextResponse.json(updatedVideo);
   } catch (error) {
