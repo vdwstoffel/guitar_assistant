@@ -80,6 +80,7 @@ pull-off. Check every arc in `--dump`: `{h}` = arc starts, `{<h}` = arc ends.
 | bend, in quarter tones | `{b (0 2)}` ½, `{b (0 4)}` full, `{b (0 4 0)}` bend-release |
 | quick bend (a grace-note bend: the target sounds on the beat) | `{b (fast 0 4)}`. The style goes INSIDE the parentheses; `{b fast (0 4)}` is rejected. A plain bend glides across the whole note |
 | natural / artificial / pinch harmonic | `{nh}` / `{ah 12}` / `{ph}` |
+| tapped harmonic (T.H.) | `7.4{th 12}`: N = frets ABOVE the held note, renders "7 <19>". `{nh}` above fret 24 renders wrongly |
 | tap (right hand) / left-hand tap | `{tt}` / `{lht}` |
 | accent / heavy accent | `{ac}` / `{hac}` |
 | trill to fret 7 | `{tr (7 16)}` |
@@ -109,6 +110,21 @@ Several at once: `{sd ch "A5"}`.
 22.1{b (2 4)}.8                                already bent, picked, pushed further
 17.1.8 -.1{b (0 4)}.4                          bend on the tied continuation
 ```
+
+## Whammy bar (beat effect `tb`; verified in Metal Guitar Tricks, Dec 2026)
+
+```
+5.3.8{tb (0 -4 0)}        dip: down 1 step and back (values in QUARTER tones)
+0.6.2{tb (0 -24)}         dive: down 6 steps (the render labels whole tones)
+7.3.8{tb (0 8 0)}         "backwards" dip: pull up and back
+5.3.4{tb (dip 0 -4 0)}    type word goes INSIDE the parentheses; `{tb dip (…)}` warns
+5.3{nh t}.4               tie a harmonic this way; a plain `-.3` drops the harmonic
+```
+
+- `--dump` does not list `tb`, so check a whammy tab's render.
+- alphaTab ignores a dip or dive on a note that also holds a bend. It draws
+  it but doesn't play it.
+- "Shake" or "flicker the bar" has no sign: wide vibrato plus `{txt}`.
 
 ## Bars: time, repeats, endings, sections (at the START of the bar)
 
@@ -218,6 +234,12 @@ validator's `play order:` line. For 2 bars + 1st/2nd endings it reads
     twice: once slowly, then (after more clicks) at full speed.
   - ⊓/V between the staves are pick strokes; "P" is a finger stroke in
     hybrid picking (`{txt "P"}`).
+  - **Heavy Metal Rhythm Guitar** (Rob Thorpe; all 125 tracks tabbed Dec 2026):
+    the BPM in a track title is the recording's tempo, but in 6/8 and 12/8 it
+    counts dotted quarters (×1.5 for `\tempo`), and 5D, 5H, 5J, 7E titles are
+    wrong (trust the count-in). Separate "Slow"/"Fast" tracks get the same
+    tab at their own tempo; "3M N" is 3M and 3N played together (both tabs on
+    it). Labels often sit at the foot of the page before the music.
 
 ## How the render differs from the book (expected)
 
