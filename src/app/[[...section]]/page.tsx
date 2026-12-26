@@ -19,8 +19,11 @@ import {
   freshTrack,
   freshVideo,
   homeSelection,
-  homeTabTarget,
   isSelectedRef,
+  resolveHomeTab,
+  tabsOpenInPanel,
+  withHomeTabOwner,
+  type HomeTabRequest,
   liveSpeedFor,
   panelControls,
   preferredVideoId,
@@ -277,8 +280,9 @@ export default function Home() {
   );
   // The exercise whose Guitar Tabs list is open: a lesson track or video.
   const [tabsOwner, setTabsOwner] = useState<TabOwner | null>(null);
-  // Set when a tab was picked from the player's ♫ menu or on Home: the dialog
-  // opens straight into that tab and closes with it.
+  // Set when a tab was picked from the player's ♫ menu: the dialog opens
+  // straight into that tab and closes with it. (Home shows tabs in its
+  // practice panel instead — see homeTab.)
   const [tabsInitialId, setTabsInitialId] = useState<string | null>(null);
   // Both kinds, because the ♫ badge is the only thing on screen saying an
   // exercise has tabs at all, and an import alone used to leave it at 0.
@@ -1108,18 +1112,21 @@ export default function Home() {
 
   /**
    * Opens an exercise's tabs. On Home they fill the practice panel, like the
-   * book or the video — `initialTabId`, else the one shown last, else the
-   * first; with none, its Guitar Tabs list, where one can be added. In
-   * Lessons they open in the docked window as they always have.
+   * book or the video (lib/practice/practiceSelection resolveHomeTab): the
+   * player's ♫ shows the Guitar Tabs list, the Tab segment the tab shown
+   * last (else the first, else the list), a chip or the picker that very
+   * tab. Elsewhere — Lessons, or Home on a screen too narrow for the panel —
+   * they open in the docked window as they always have.
    */
-  const openTabsFor = (owner: TabOwner, initialTabId: string | null) => {
-    if (activeSection === 'home') {
-      const tabId = initialTabId ?? homeTabTarget(tabRowsFor(owner), homeLastTabRef.current.get(owner.id) ?? null);
+  const openTabsFor = (owner: TabOwner, request: HomeTabRequest) => {
+    const panelOnScreen = typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches;
+    if (tabsOpenInPanel(activeSection, panelOnScreen)) {
+      const tabId = resolveHomeTab(tabRowsFor(owner), homeLastTabRef.current.get(owner.id) ?? null, request);
       if (tabId) homeLastTabRef.current.set(owner.id, tabId);
       setHomeTab({ owner, tabId });
       return;
     }
-    setTabsInitialId(initialTabId);
+    setTabsInitialId(request.kind === "tab" ? request.id : null);
     setTabsOwner(owner);
   };
 
@@ -1136,7 +1143,7 @@ export default function Home() {
         const selection = homeSelection(book, ref);
         if (selection) applyPracticeSelection(selection, book);
       }
-      openTabsFor(owner, initialTabId);
+      openTabsFor(owner, initialTabId ? { kind: "tab", id: initialTabId } : { kind: "target" });
     } catch (error) {
       console.error("Failed to open the tab:", error);
     }
@@ -1543,6 +1550,8 @@ export default function Home() {
     setCurrentTrack(prev => (prev?.id === id ? apply(prev) : prev));
     setSelectedVideo(prev => (prev?.id === id ? apply(prev) : prev));
     setTabsOwner(prev => (prev?.id === id ? apply(prev) : prev));
+    // Home's panel holds its own copy of the exercise: keep its 🔗 switch current.
+    setHomeTab(prev => withHomeTabOwner(prev, id, apply));
     updateTrackInBookDetail(id, apply);
     updateVideoInBookDetail(id, apply);
   }, [updateTrackInBookDetail, updateVideoInBookDetail]);
@@ -2670,8 +2679,8 @@ export default function Home() {
         onMarkerBarStateChange={setMarkerBarState}
         onTimeUpdate={stableOnTimeUpdate}
         onSeekReady={stableOnSeekReady}
-        onTrackTabs={currentTrack ? () => openTabsFor(currentTrack, null) : undefined}
-        onTrackTabOpen={currentTrack ? (id) => openTabsFor(currentTrack, id) : undefined}
+        onTrackTabs={currentTrack ? () => openTabsFor(currentTrack, { kind: "list" }) : undefined}
+        onTrackTabOpen={currentTrack ? (id) => openTabsFor(currentTrack, { kind: "tab", id }) : undefined}
         trackTabRows={currentTabRows}
         currentPdfPage={pdfPage}
         onPageFlipAdd={(t, p) => setPageFlipDialog({ open: true, timestamp: t, defaultPage: p })}
@@ -2729,8 +2738,9 @@ export default function Home() {
         handleVideoPlaybackSpeedChange(selectedVideo.id, speed)
       }
       tabRows={currentVideoTabRows}
-      onTabs={() => openTabsFor(selectedVideo, null)}
-      onTabOpen={(id) => openTabsFor(selectedVideo, id)}
+      onTabs={() => openTabsFor(selectedVideo, { kind: "list" })}
+      onTabOpen={(id) => openTabsFor(selectedVideo, { kind: "tab", id })}
+      active={!homeShowsTab}
     />
   ) : null;
   // What any tab view of an exercise is wired to: Lessons' docked window and
@@ -2742,14 +2752,26 @@ export default function Home() {
   ): Omit<ComponentProps<typeof TrackTabsModal>, "onClose"> => ({
     owner,
     gpSongs: gpSongs.filter((g) => (isVideoOwner(owner) ? g.bookVideoId === owner.id : g.trackId === owner.id)),
-    onTabCreate: (name, alphatex, tempo) => handleTabCreate(owner, name, alphatex, tempo),
+    onTabCreate: (name, alphatex, tempo) => {
+      const created = handleTabCreate(owner, name, alphatex, tempo);
+      afterSave?.(created);
+      return created;
+    },
     onTabUpdate: (tabId, updates) => {
       const save = handleTabUpdate(owner, tabId, updates);
       afterSave?.(save);
       return save;
     },
-    onTabDelete: (tabId) => handleTabDelete(owner, tabId),
-    onGpImport: (files) => handleGpImportOnto(owner, files),
+    onTabDelete: (tabId) => {
+      const deleted = handleTabDelete(owner, tabId);
+      afterSave?.(deleted);
+      return deleted;
+    },
+    onGpImport: (files) => {
+      const imported = handleGpImportOnto(owner, files);
+      afterSave?.(imported);
+      return imported;
+    },
     onGpDelete: handleGpSongDelete,
     onGpSectionsChange: handleGpSectionsChange,
     onGpPatch: (id, patch) => {
@@ -2766,7 +2788,11 @@ export default function Home() {
       {...tabViewProps(homeTab.owner, refreshHomeAfterSave)}
       inline
       initialPracticeId={homeTab.tabId}
-      onClose={() => setHomeTab(null)}
+      onClose={() => {
+        setHomeTab(null);
+        // A GP file deleted or the link switched in the list: refresh the chips.
+        setHomeRefreshToken((n) => n + 1);
+      }}
     />
   ) : null;
   // The loaded exercise's tabs, for the panel's Tab picker.
@@ -2790,12 +2816,12 @@ export default function Home() {
             if (video.id !== selectedVideo?.id) handleVideoSelect(video);
             setShowVideo(true);
           }}
-          onTabs={panelSwitch.showTabs && homeOwner ? () => openTabsFor(homeOwner, null) : undefined}
+          onTabs={panelSwitch.showTabs && homeOwner ? () => openTabsFor(homeOwner, { kind: "target" }) : undefined}
           showingTab={!!homeTabView}
           tabOptions={panelSwitch.showTabs ? homeTabOptions : []}
           activeTabId={homeTab?.tabId ?? null}
           onPickTab={(id) => {
-            if (homeOwner) openTabsFor(homeOwner, id);
+            if (homeOwner) openTabsFor(homeOwner, { kind: "tab", id });
           }}
           onClose={panelSwitch.showClose ? handleHomeClose : undefined}
         />

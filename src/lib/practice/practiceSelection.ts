@@ -1,6 +1,7 @@
 import type { CursorRef } from "@/lib/bookCursor";
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
 import type { Book, BookVideo, Track } from "@/types";
+import type { TabOwner } from "@/lib/tabOwner";
 
 /**
  * What the practice frame shows once an exercise is picked on Home: the
@@ -101,4 +102,35 @@ export function liveSpeedFor(track: Track | null, video: BookVideo | null, ref: 
 export function homeTabTarget(rows: { id: string }[], lastTabId: string | null): string | null {
   if (lastTabId && rows.some((r) => r.id === lastTabId)) return lastTabId;
   return rows[0]?.id ?? null;
+}
+
+/** What a tab request on Home asks for. */
+export type HomeTabRequest =
+  | { kind: "list" } // the player's ♫: the Guitar Tabs list (add, import, delete, speed link)
+  | { kind: "target" } // the Tab segment: the tab shown last, else the first
+  | { kind: "tab"; id: string }; // a chip, the picker, the ♫ menu: that very tab
+
+/** The tab id Home's panel shows for a request; null shows the Guitar Tabs list. */
+export function resolveHomeTab(rows: { id: string }[], lastTabId: string | null, request: HomeTabRequest): string | null {
+  if (request.kind === "list") return null;
+  if (request.kind === "tab") return request.id;
+  return homeTabTarget(rows, lastTabId);
+}
+
+/**
+ * Whether tabs open in the practice panel. Only on Home, and only while the
+ * panel is on screen (it is hidden below the xl breakpoint): otherwise they
+ * open in the docked window, which shows at any width.
+ */
+export function tabsOpenInPanel(section: string, panelOnScreen: boolean): boolean {
+  return section === "home" && panelOnScreen;
+}
+
+/** The open Home tab with its exercise updated (the link switch, say), when it is that exercise's. */
+export function withHomeTabOwner<T extends { owner: TabOwner; tabId: string | null }>(
+  homeTab: T | null,
+  id: string,
+  apply: (owner: TabOwner) => TabOwner,
+): T | null {
+  return homeTab && homeTab.owner.id === id ? { ...homeTab, owner: apply(homeTab.owner) } : homeTab;
 }

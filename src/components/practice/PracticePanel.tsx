@@ -25,12 +25,16 @@ export default function PracticePanel({ switchBar, tabView = null, videoPlayer, 
   return (
     <>
       {switchBar}
-      {tabView ? (
+      {tabView && (
         // Room at the top for the switch drawn over the corner.
         <div className="flex-1 min-h-0 overflow-hidden pt-11">{tabView}</div>
-      ) : videoPlayer ? (
-        <div className="flex-1 overflow-hidden">{videoPlayer}</div>
-      ) : pdf ? (
+      )}
+      {/* A lesson video keeps one place in the tree, only hidden while a tab
+          covers it (the player pauses itself then), so it is never rebuilt
+          and Video brings it back where it was. */}
+      {videoPlayer ? (
+        <div className={tabView ? "hidden" : "flex-1 overflow-hidden"}>{videoPlayer}</div>
+      ) : tabView ? null : pdf ? (
         <div className="flex flex-1 min-h-0">
           <div className="flex-1 min-w-0">
             <PdfViewer

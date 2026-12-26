@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useEffect } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 
 vi.mock("@/components/PdfViewer", () => ({
@@ -28,8 +29,30 @@ describe("PracticePanel", () => {
   it("shows a tab in the panel ahead of the video or the book", () => {
     render(<PracticePanel switchBar={null} tabView={<div>the tab</div>} videoPlayer={<div>the video</div>} pdf={pdf} sidebar={null} emptyText="Nothing" />);
     expect(screen.getByText("the tab")).toBeTruthy();
-    expect(screen.queryByText("the video")).toBeNull();
+    expect(screen.getByText("the video").closest(".hidden")).not.toBeNull();
     expect(screen.queryByText("pdf:books/metal.pdf:64")).toBeNull();
+  });
+
+  it("keeps a lesson video mounted (hidden) under a tab, so it resumes where it was", () => {
+    render(<PracticePanel switchBar={null} tabView={<div>the tab</div>} videoPlayer={<video data-testid="vid" />} pdf={pdf} sidebar={null} emptyText="Nothing" />);
+    const vid = screen.getByTestId("vid");
+    expect(vid.closest(".hidden")).not.toBeNull();
+    expect(screen.getByText("the tab")).toBeTruthy();
+  });
+
+  it("does not rebuild the video when a tab opens over it and closes again", () => {
+    let mounts = 0;
+    function Video() {
+      useEffect(() => {
+        mounts++;
+      }, []);
+      return <video data-testid="vid" />;
+    }
+    const video = <Video />;
+    const { rerender } = render(<PracticePanel switchBar={null} videoPlayer={video} pdf={pdf} sidebar={null} emptyText="Nothing" />);
+    rerender(<PracticePanel switchBar={null} tabView={<div>the tab</div>} videoPlayer={video} pdf={pdf} sidebar={null} emptyText="Nothing" />);
+    rerender(<PracticePanel switchBar={null} videoPlayer={video} pdf={pdf} sidebar={null} emptyText="Nothing" />);
+    expect(mounts).toBe(1);
   });
 
   it("shows the empty text with neither", () => {

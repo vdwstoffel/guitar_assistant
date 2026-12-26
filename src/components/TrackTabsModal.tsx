@@ -48,9 +48,8 @@ interface TrackTabsModalProps {
   initialPracticeId?: string | null;
   /**
    * Where the dock's side and width are remembered, and the side it opens on
-   * the first time. Home opens tabs with no PDF to keep clear: it docks right
-   * so its tab list stays visible, and remembers both apart from Lessons — a
-   * wide lessons dock would otherwise cover that list.
+   * the first time. (Home shows tabs `inline` in its practice panel, so only
+   * the docked window uses these.)
    */
   dockStorageKey?: string;
   defaultDock?: Dock;

@@ -10,6 +10,9 @@ import {
   homeSelection,
   homeTabTarget,
   isSelectedRef,
+  resolveHomeTab,
+  tabsOpenInPanel,
+  withHomeTabOwner,
   liveSpeedFor,
   panelControls,
   preferredVideoId,
@@ -151,5 +154,46 @@ describe("homeTabTarget", () => {
   });
   it("is null for an exercise with no tabs (the list shows instead)", () => {
     expect(homeTabTarget([], "a")).toBeNull();
+  });
+});
+
+describe("resolveHomeTab", () => {
+  const rows = [{ id: "a" }, { id: "b" }];
+  it("opens the Guitar Tabs list for the player's ♫ (add, import, delete, speed link)", () => {
+    expect(resolveHomeTab(rows, "b", { kind: "list" })).toBeNull();
+  });
+  it("opens the tab shown last, else the first, for the Tab segment", () => {
+    expect(resolveHomeTab(rows, "b", { kind: "target" })).toBe("b");
+    expect(resolveHomeTab(rows, null, { kind: "target" })).toBe("a");
+  });
+  it("opens the very tab picked", () => {
+    expect(resolveHomeTab(rows, "a", { kind: "tab", id: "b" })).toBe("b");
+  });
+});
+
+describe("tabsOpenInPanel", () => {
+  it("puts tabs in the panel on Home when the panel is on screen", () => {
+    expect(tabsOpenInPanel("home", true)).toBe(true);
+  });
+  it("falls back to the docked window on a narrow screen, where the panel is hidden", () => {
+    expect(tabsOpenInPanel("home", false)).toBe(false);
+  });
+  it("never in Lessons", () => {
+    expect(tabsOpenInPanel("lessons", true)).toBe(false);
+  });
+});
+
+describe("withHomeTabOwner", () => {
+  const owner = track("t", { linkSpeedToTabs: false } as Partial<Track>);
+  const link = (o: Track | BookVideo) => ({ ...o, linkSpeedToTabs: true });
+  it("updates the open tab's exercise, so its link switch follows", () => {
+    const next = withHomeTabOwner({ owner, tabId: "a" }, "t", link);
+    expect(next?.owner.linkSpeedToTabs).toBe(true);
+    expect(next?.tabId).toBe("a");
+  });
+  it("leaves another exercise's tab, or none, alone", () => {
+    const tab = { owner, tabId: "a" };
+    expect(withHomeTabOwner(tab, "other", link)).toBe(tab);
+    expect(withHomeTabOwner(null, "t", link)).toBeNull();
   });
 });

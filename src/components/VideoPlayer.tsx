@@ -28,6 +28,11 @@ interface VideoPlayerProps {
   onTabs?: () => void;
   /** Open one tab straight in the practice dock. */
   onTabOpen?: (rowId: string) => void;
+  /**
+   * False while the video is kept mounted but hidden (a tab fills Home's
+   * panel): it pauses, and keeps its place for when it is shown again.
+   */
+  active?: boolean;
 }
 
 const NO_TAB_ROWS: TrackTabRow[] = [];
@@ -44,8 +49,12 @@ export default function VideoPlayer({
   tabRows = NO_TAB_ROWS,
   onTabs,
   onTabOpen,
+  active = true,
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (!active) videoRef.current?.pause();
+  }, [active]);
   const { onPlay, onPause, onFinish } = usePracticeSessionTracker(video);
   const [currentTime, setCurrentTime] = useState(0);
   const saveVolumeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
