@@ -130,8 +130,10 @@ preference:
      `tempo ~` line, which syncopated riffs can fool. When the two agree
      within 2 BPM, take the `tempo ~` value: it averages over more notes.
    - Two count-ins, the second about twice as fast = a slow pass, then a
-     fast pass. Use the first count-in's tempo, and mention the fast pass in
-     the report.
+     fast pass. **Use the fast pass's tempo** (the user's choice: the slow
+     pass is only the run-up), and mention the slow pass in the report. The
+     same goes for a figure played slowly and then again faster with no
+     count-in: measure the fast pass from its note onsets.
    - On a track that holds several examples, point `--start` a few seconds
      before the example's marker in `tracks.tsv` (the count-in comes before
      the marker) and use `--seconds 15`.
