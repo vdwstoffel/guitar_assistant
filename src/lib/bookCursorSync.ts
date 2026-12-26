@@ -55,7 +55,7 @@ export async function ensureBookHasProgress(store: BookCursorStore, bookId: stri
   return markAll(store, planMarkBook(orderBookItems(loaded.book)));
 }
 
-/** Home's ✓ Done. Null when the item does not exist. */
+/** Home's Mark complete. Null when the item does not exist. */
 export async function completeAndAdvance(store: BookCursorStore, ref: CursorRef): Promise<CursorRef[] | null> {
   if (!(await store.loadBookOf(ref))) return null;
   await store.markCompleted(ref);

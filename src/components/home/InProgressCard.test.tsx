@@ -29,7 +29,6 @@ const sections = (...books: PracticeBookCard[]): HomeSection[] => books.map((boo
 function renderCard(secs: HomeSection[], over: Record<string, unknown> = {}) {
   const props = {
     sections: secs,
-    openBookId: null as string | null,
     isSelected: () => false,
     isDoneToday: () => false,
     onSelect: vi.fn(),
@@ -44,27 +43,76 @@ function renderCard(secs: HomeSection[], over: Record<string, unknown> = {}) {
   return props;
 }
 
-describe("InProgressCard — a collapsed book", () => {
-  it("shows a collapsed book as one line: name, Now and ✓", () => {
-    renderCard(sections(card()));
-    expect(screen.getByText("Metal Rhythm Guitar Vol. 2")).toBeTruthy();
-    expect(screen.getByText("Babylon")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Mark Babylon done" })).toBeTruthy();
-    expect(screen.queryByText(/Demon's Waltz/)).toBeNull();
-    expect(screen.queryByText("Verse")).toBeNull();
+describe("InProgressCard — every book open", () => {
+  it("shows every book open: Revise above Now, tags readable", () => {
+    const a = card({ id: "A", name: "Book A", revise: { ...demons, id: "ra", title: "Revise A" }, now: { ...babylon, id: "na", title: "Now A" } });
+    const b = card({ id: "B", name: "Book B", revise: { ...demons, id: "rb", title: "Revise B" }, now: { ...babylon, id: "nb", title: "Now B" } });
+    renderCard(sections(a, b));
+    for (const title of ["Revise A", "Now A", "Revise B", "Now B"]) expect(screen.getByText(title)).toBeTruthy();
+    expect(screen.getAllByText("Revise")).toHaveLength(2);
+    expect(screen.getAllByText("Now")).toHaveLength(2);
+    const revise = screen.getByText("Revise A");
+    expect(revise.compareDocumentPosition(screen.getByText("Now A")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("loads the Now track when a collapsed line is clicked", () => {
+  it("the complete button says what it does", () => {
+    renderCard(sections(card()));
+    expect(screen.getByRole("button", { name: "Mark Babylon complete" }).textContent).toBe("Mark complete");
+  });
+
+  it("greys out and strikes through rows played today", () => {
+    const today = "2026-12-27T10:00:00.000Z";
+    renderCard(sections(card({ now: { ...babylon, lastPracticed: today }, revise: { ...demons, lastPracticed: today } })), {
+      isDoneToday: (d: string | null) => d === today,
+    });
+    expect(screen.getByText("Babylon").className).toContain("line-through");
+    expect(screen.getByText("Demon's Waltz").className).toContain("line-through");
+    expect(screen.queryByText("Played today")).toBeNull();
+  });
+
+  it("leaves rows not played today as they are", () => {
+    renderCard(sections(card()));
+    expect(screen.getByText("Babylon").className).not.toContain("line-through");
+    expect(screen.getByText("Demon's Waltz").className).not.toContain("line-through");
+  });
+
+  it("strikes through only the row that was played today: Now but not Revise", () => {
+    renderCard(sections(card({ now: { ...babylon, lastPracticed: "today" }, revise: { ...demons, lastPracticed: "earlier" } })), {
+      isDoneToday: (d: string | null) => d === "today",
+    });
+    expect(screen.getByText("Babylon").className).toContain("line-through");
+    expect(screen.getByText("Demon's Waltz").className).not.toContain("line-through");
+  });
+
+  it("strikes through only the row that was played today: Revise but not Now", () => {
+    renderCard(sections(card({ now: { ...babylon, lastPracticed: "earlier" }, revise: { ...demons, lastPracticed: "today" } })), {
+      isDoneToday: (d: string | null) => d === "today",
+    });
+    expect(screen.getByText("Demon's Waltz").className).toContain("line-through");
+    expect(screen.getByText("Babylon").className).not.toContain("line-through");
+  });
+
+  it("keeps Mark complete and the tab chips usable on a row played today", () => {
+    renderCard(sections(card({ now: { ...babylon, lastPracticed: "x" } })), { isDoneToday: () => true });
+    const button = screen.getByRole("button", { name: "Mark Babylon complete" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(button.closest("[class*='opacity-']:not(button)")).toBeNull();
+    expect(screen.getByRole("button", { name: /Verse/ }).closest("[class*='opacity-']")).toBeNull();
+  });
+
+  it("loads Now or Revise when its row is clicked", () => {
     const props = renderCard(sections(card()));
     fireEvent.click(screen.getByText("Babylon"));
     expect(props.onSelect).toHaveBeenCalledWith("book1", { kind: "track", id: "babylon" });
+    fireEvent.click(screen.getByText("Demon's Waltz"));
+    expect(props.onSelect).toHaveBeenCalledWith("book1", { kind: "track", id: "demons" });
   });
 
-  it("completes a collapsed book's Now without loading it, holding the button while it saves", async () => {
+  it("completes Now without loading it, holding the button while it saves", async () => {
     let finish!: () => void;
     const onDone = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
     const props = renderCard(sections(card()), { onDone });
-    const done = screen.getByRole("button", { name: "Mark Babylon done" });
+    const done = screen.getByRole("button", { name: "Mark Babylon complete" });
     fireEvent.click(done);
     expect(onDone).toHaveBeenCalledWith("book1", { kind: "track", id: "babylon" });
     expect(props.onSelect).not.toHaveBeenCalled();
@@ -75,63 +123,48 @@ describe("InProgressCard — a collapsed book", () => {
     expect((done as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("says so when Done did not save, and lets you try again", async () => {
+  it("says so when Mark complete did not save, and lets you try again", async () => {
     const onDone = vi.fn(() => Promise.reject(new Error("HTTP 500")));
     renderCard(sections(card()), { onDone });
-    const done = screen.getByRole("button", { name: "Mark Babylon done" });
+    const done = screen.getByRole("button", { name: "Mark Babylon complete" });
     await act(async () => fireEvent.click(done));
     expect(screen.getByRole("alert").textContent).toBe("Didn't save — try again");
     expect((done as HTMLButtonElement).disabled).toBe(false);
   });
-});
 
-describe("InProgressCard — the open book", () => {
-  it("opens the loaded book: Revise above Now, tabs as chips", () => {
-    renderCard(sections(card()), { openBookId: "book1" });
-    const revise = screen.getByText("↺ Demon's Waltz");
-    const now = screen.getByText("Babylon");
-    expect(revise.compareDocumentPosition(now) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Intro riff/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Verse/ })).toBeTruthy();
-  });
-
-  it("shows a chip's speed only when slowed down, and marks Guitar Pro files", () => {
-    renderCard(sections(card()), { openBookId: "book1" });
+  it("shows Now's tabs as chips: a speed only when slowed down, Guitar Pro files marked", () => {
+    renderCard(sections(card()));
     expect(screen.getByRole("button", { name: /Verse/ }).textContent).toContain("80");
     expect(screen.getByRole("button", { name: /Intro riff/ }).textContent).not.toMatch(/\d/);
     expect(screen.getByRole("button", { name: /Full song/ }).textContent).toContain("GP");
+    expect(screen.queryByText("Main riff")).toBeNull();
   });
 
   it("opens a tab from its chip", () => {
-    const props = renderCard(sections(card()), { openBookId: "book1" });
+    const props = renderCard(sections(card()));
     fireEvent.click(screen.getByRole("button", { name: /Verse/ }));
     expect(props.onGoToTab).toHaveBeenCalledWith(
       expect.objectContaining({ id: "verse", songTitle: "Babylon", trackId: "babylon", bookVideoId: null, bookId: "book1", authorId: "a1" }),
     );
   });
 
-  it("loads Revise from the open book", () => {
-    const props = renderCard(sections(card()), { openBookId: "book1" });
-    fireEvent.click(screen.getByText("↺ Demon's Waltz"));
-    expect(props.onSelect).toHaveBeenCalledWith("book1", { kind: "track", id: "demons" });
-  });
-
   it("marks the selected row", () => {
-    renderCard(sections(card()), { openBookId: "book1", isSelected: (ref: { id: string }) => ref.id === "babylon" });
-    expect(screen.getByText("Babylon").closest("[aria-current]")?.getAttribute("aria-current")).toBe("true");
-    expect(screen.getByText("↺ Demon's Waltz").closest("[aria-current]")).toBeNull();
+    renderCard(sections(card()), { isSelected: (ref: { id: string }) => ref.id === "demons" });
+    expect(screen.getByText("Demon's Waltz").closest("[aria-current]")?.getAttribute("aria-current")).toBe("true");
+    expect(screen.getByText("Babylon").closest("[aria-current]")).toBeNull();
   });
 
-  it("opens only the loaded book", () => {
+  it("marks only the selected row, across books", () => {
     const a = card({ id: "A", name: "Book A", revise: { ...demons, id: "ra", title: "Revise A" }, now: { ...babylon, id: "na", title: "Now A" } });
     const b = card({ id: "B", name: "Book B", revise: { ...demons, id: "rb", title: "Revise B" }, now: { ...babylon, id: "nb", title: "Now B" } });
-    renderCard(sections(a, b), { openBookId: "B" });
-    expect(screen.queryByText("↺ Revise A")).toBeNull();
-    expect(screen.getByText("↺ Revise B")).toBeTruthy();
+    renderCard(sections(a, b), { isSelected: (ref: { id: string }) => ref.id === "nb" });
+    const marked = document.querySelectorAll('[aria-current="true"]');
+    expect(marked).toHaveLength(1);
+    expect(marked[0].textContent).toContain("Now B");
   });
 
   it("opens the book in Lessons from ↗", () => {
-    const props = renderCard(sections(card()), { openBookId: "book1" });
+    const props = renderCard(sections(card()));
     fireEvent.click(screen.getByRole("button", { name: "Open Metal Rhythm Guitar Vol. 2 in Lessons" }));
     expect(props.onOpenBook).toHaveBeenCalledWith(expect.objectContaining({ id: "book1" }));
     expect(props.onSelect).not.toHaveBeenCalled();
@@ -141,28 +174,18 @@ describe("InProgressCard — the open book", () => {
 describe("InProgressCard — books with no Now", () => {
   const start = { now: null, startTarget: { kind: "track" as const, id: "2i", title: "Example 2i" } };
 
-  it("offers Start on the line, and the line loads Revise", () => {
+  it("offers Start in the Now row, with Revise still above it", () => {
     const props = renderCard(sections(card(start)));
     expect(screen.getByText("No track in progress")).toBeTruthy();
+    expect(screen.getByText("Demon's Waltz")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start: Example 2i" }));
     expect(props.onStart).toHaveBeenCalledWith("book1", { kind: "track", id: "2i" });
     expect(props.onSelect).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("No track in progress"));
-    expect(props.onSelect).toHaveBeenCalledWith("book1", { kind: "track", id: "demons" });
   });
 
-  it("a Start-state book with nothing finished has no line target", () => {
-    const props = renderCard(sections(card({ ...start, revise: null })));
-    fireEvent.click(screen.getByText("No track in progress"));
-    expect(props.onSelect).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Start: Example 2i" }));
-    expect(props.onStart).toHaveBeenCalledOnce();
-  });
-
-  it("a finished book says so, and its line loads Revise", () => {
-    const props = renderCard(sections(card({ now: null, complete: true })));
-    fireEvent.click(screen.getByText("Book complete 🎉"));
-    expect(props.onSelect).toHaveBeenCalledWith("book1", { kind: "track", id: "demons" });
+  it("a finished book says so", () => {
+    renderCard(sections(card({ now: null, complete: true })));
+    expect(screen.getByText("Book complete 🎉")).toBeTruthy();
   });
 
   it("says so when a book has no tracks", () => {
@@ -181,5 +204,23 @@ describe("InProgressCard — Other", () => {
     expect(screen.getByText("Other")).toBeTruthy();
     fireEvent.click(screen.getByText("Black Sabbath jam"));
     expect(props.onGoToOther).toHaveBeenCalledWith(jam);
+  });
+
+  it("leaves a jam track not played today as it is", () => {
+    const jam = {
+      trackId: null, jamTrackId: "j1", bookVideoId: null, videoId: null, title: "Black Sabbath jam",
+      bookName: null, authorId: null, bookId: null, lastPracticed: "earlier", isRevisit: false, tabs: [],
+    };
+    renderCard([{ kind: "other", items: [jam] }], { isDoneToday: (d: string | null) => d === "today" });
+    expect(screen.getByText("Black Sabbath jam").className).not.toContain("line-through");
+  });
+
+  it("strikes through a jam track played today", () => {
+    const jam = {
+      trackId: null, jamTrackId: "j1", bookVideoId: null, videoId: null, title: "Black Sabbath jam",
+      bookName: null, authorId: null, bookId: null, lastPracticed: "today", isRevisit: false, tabs: [],
+    };
+    renderCard([{ kind: "other", items: [jam] }], { isDoneToday: (d: string | null) => d === "today" });
+    expect(screen.getByText("Black Sabbath jam").className).toContain("line-through");
   });
 });

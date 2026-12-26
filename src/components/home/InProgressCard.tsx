@@ -11,20 +11,18 @@ export type { PracticeItem } from "@/lib/homeSections";
 
 export interface InProgressCardProps {
   sections: HomeSection[];
-  /** The book whose exercise is loaded in the practice frame: it is the one shown open. */
-  openBookId: string | null;
   /** Whether a row is the exercise loaded in the practice frame now. */
   isSelected: (ref: CursorRef) => boolean;
   isDoneToday: (lastPracticed: string | null) => boolean;
   /** Load an exercise into the practice frame, right here on Home. */
   onSelect: (bookId: string, ref: CursorRef) => void;
-  /** ✓ Done: complete it; the server marks the next one. */
+  /** Mark complete: the exercise is finished; the server marks the next one. */
   onDone: (bookId: string, ref: CursorRef) => Promise<void>;
   /** A book with nothing in progress: start the item offered. */
   onStart: (bookId: string, ref: CursorRef) => Promise<void>;
   /** A tab chip under Now: open that tab. */
   onGoToTab: (row: PracticeTabRow) => void;
-  /** The open book's ↗: open it in Lessons. */
+  /** A book's ↗: open it in Lessons. */
   onOpenBook: (book: PracticeBookCard) => void;
   /** Jam tracks and YouTube videos still open in their own sections. */
   onGoToOther: (item: PracticeItem) => void;
@@ -36,15 +34,15 @@ const NOTE_PATH =
 const refOf = (entry: { kind: CursorRef["kind"]; id: string }): CursorRef => ({ kind: entry.kind, id: entry.id });
 
 /**
- * Home's In Progress card, kept quiet: every book is one line — its name and
- * Now exercise, with a ✓ to complete it — and only the book whose exercise
- * is loaded opens, showing the last one finished (↺, for revision), Now, and
- * Now's tabs as chips. Clicking a line loads that book's exercise into the
- * practice frame beside the list, which opens it. Jam tracks and YouTube
- * videos form one Other group that still opens their own pages.
+ * Home's In Progress card. Every book being worked through shows the last
+ * exercise finished (Revise) above the one being worked on (Now, with
+ * Mark complete and its tabs as chips); clicking either loads it into the practice
+ * frame beside the list. Kept calm: no author line, no arrows, a speed only
+ * on a slowed-down tab. Jam tracks and YouTube videos form one Other group
+ * that still opens their own pages.
  */
 export default function InProgressCard(props: InProgressCardProps) {
-  const { sections, openBookId } = props;
+  const { sections } = props;
   const hasBooks = sections.some((s) => s.kind === "book");
   if (sections.length === 0) return null;
 
@@ -56,14 +54,10 @@ export default function InProgressCard(props: InProgressCardProps) {
         </svg>
         In Progress
       </h2>
-      <div className="overflow-y-auto min-h-0 flex-1 space-y-0.5">
+      <div className="overflow-y-auto min-h-0 flex-1 space-y-3">
         {sections.map((section) =>
           section.kind === "book" ? (
-            section.book.id === openBookId ? (
-              <OpenBook key={section.book.id} book={section.book} {...props} />
-            ) : (
-              <BookLine key={section.book.id} book={section.book} {...props} />
-            )
+            <BookBlock key={section.book.id} book={section.book} {...props} />
           ) : (
             <section key="other" aria-label="Other" className="pt-2">
               {/* Only worth a label when there are books to set it apart from. */}
@@ -81,52 +75,19 @@ export default function InProgressCard(props: InProgressCardProps) {
   );
 }
 
-/** What a book's line or status says when it has no Now. */
+/** What the NOW row says when a book has no Now. */
 function statusText(book: PracticeBookCard): string {
   if (book.complete) return "Book complete 🎉";
   if (book.startTarget) return "No track in progress";
   return "No tracks in this book yet";
 }
 
-/** A collapsed book: one line. Clicking it loads Now (or Revise, for a book with no Now). */
-function BookLine({ book, isDoneToday, onSelect, onDone, onStart }: InProgressCardProps & { book: PracticeBookCard }) {
-  const target = book.now ?? book.revise;
-  const dimmed = book.now ? isDoneToday(book.now.lastPracticed) : false;
-  const content = (
-    <>
-      <Cover book={book} />
-      <span className="text-sm text-white truncate max-w-[45%] shrink-0">{book.name}</span>
-      <span className="text-gray-600 shrink-0">·</span>
-      <span className={`text-sm truncate flex-1 min-w-0 ${book.now ? "text-gray-300" : book.complete ? "text-green-400" : "text-gray-500"}`}>
-        {book.now ? book.now.title : statusText(book)}
-      </span>
-    </>
-  );
-  return (
-    <section aria-label={book.name} className={`flex items-center gap-2 rounded-md pr-2 hover:bg-gray-700/40 transition-colors ${dimmed ? "opacity-50" : ""}`}>
-      {target ? (
-        <button onClick={() => onSelect(book.id, refOf(target))} className="flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5 text-left">
-          {content}
-        </button>
-      ) : (
-        <div className="flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5">{content}</div>
-      )}
-      {book.now ? (
-        <DoneButton title={book.now.title} onDone={() => onDone(book.id, refOf(book.now!))} />
-      ) : (
-        book.startTarget && <StartButton title={book.startTarget.title} onStart={() => onStart(book.id, refOf(book.startTarget!))} />
-      )}
-    </section>
-  );
-}
-
-/** The book whose exercise is loaded: Revise above Now, and Now's tabs as chips. */
-function OpenBook({ book, isSelected, isDoneToday, onSelect, onDone, onStart, onGoToTab, onOpenBook }: InProgressCardProps & { book: PracticeBookCard }) {
+/** One book: its header, then Revise above Now, and Now's tabs as chips. */
+function BookBlock({ book, isSelected, isDoneToday, onSelect, onDone, onStart, onGoToTab, onOpenBook }: InProgressCardProps & { book: PracticeBookCard }) {
   const pct = book.totalCount > 0 ? Math.round((book.completedCount / book.totalCount) * 100) : 0;
-  const nowDone = book.now ? isDoneToday(book.now.lastPracticed) : false;
   return (
-    <section aria-label={book.name} className="rounded-lg bg-gray-900/40 border border-gray-700/60 px-2 py-2 my-1">
-      <div className="flex items-center gap-2 px-1">
+    <section aria-label={book.name}>
+      <div className="flex items-center gap-3 px-2 py-1">
         <Cover book={book} />
         <div className="flex-1 min-w-0">
           <div className="text-sm font-medium text-white truncate">{book.name}</div>
@@ -153,27 +114,32 @@ function OpenBook({ book, isSelected, isDoneToday, onSelect, onDone, onStart, on
         </button>
       </div>
 
-      <div className="mt-1.5 pl-9 space-y-0.5">
+      {/* Rows start under the book's name, past its cover. */}
+      <div className="pl-11 space-y-0.5">
         {book.revise && (
-          <EntryRow entry={book.revise} selected={isSelected(refOf(book.revise))} onSelect={() => onSelect(book.id, refOf(book.revise!))}>
-            <span className="text-xs text-gray-400 truncate flex-1 min-w-0">↺ {book.revise.title}</span>
-          </EntryRow>
+          <EntryRow
+            entry={book.revise}
+            role="revise"
+            selected={isSelected(refOf(book.revise))}
+            playedToday={isDoneToday(book.revise.lastPracticed)}
+            onSelect={() => onSelect(book.id, refOf(book.revise!))}
+          />
         )}
         {book.now ? (
           <>
             <EntryRow
               entry={book.now}
               selected={isSelected(refOf(book.now))}
-              dimmed={nowDone}
+              role="now"
+              playedToday={isDoneToday(book.now.lastPracticed)}
               onSelect={() => onSelect(book.id, refOf(book.now!))}
               action={<DoneButton title={book.now.title} onDone={() => onDone(book.id, refOf(book.now!))} />}
-            >
-              <span className="text-sm text-white truncate flex-1 min-w-0">{book.now.title}</span>
-            </EntryRow>
-            <Chips book={book} entry={book.now} dimmed={nowDone} onGoToTab={onGoToTab} />
+            />
+            <Chips book={book} entry={book.now} onGoToTab={onGoToTab} />
           </>
         ) : (
-          <div className="flex items-center gap-2 px-2 py-1">
+          <div className="flex items-center gap-2.5 px-2 py-1.5">
+            <Tag role="now" />
             <span className={`text-sm flex-1 ${book.complete ? "text-green-400" : "text-gray-500"}`}>{statusText(book)}</span>
             {book.startTarget && <StartButton title={book.startTarget.title} onStart={() => onStart(book.id, refOf(book.startTarget!))} />}
           </div>
@@ -183,31 +149,51 @@ function OpenBook({ book, isSelected, isDoneToday, onSelect, onDone, onStart, on
   );
 }
 
-/** A Revise or Now row in the open book: click it to load that exercise. */
+/** The REVISE / NOW label in front of a row; fixed width, so the titles line up across books. */
+function Tag({ role, muted = false }: { role: "revise" | "now"; muted?: boolean }) {
+  return (
+    <span
+      className={`text-[10px] uppercase tracking-wide w-14 text-center py-0.5 rounded shrink-0 ${
+        role === "now" ? "bg-blue-900/60 text-blue-200" : "bg-gray-700 text-gray-200"
+      } ${muted ? "opacity-50" : ""}`}
+    >
+      {role === "now" ? "Now" : "Revise"}
+    </span>
+  );
+}
+
+/**
+ * A Revise or Now row: click it to load that exercise. Once its recording or
+ * video was played today it is greyed out and struck through — its button
+ * stays at full strength, since Mark complete is still a real choice.
+ */
 function EntryRow({
   entry,
+  role,
   selected,
-  dimmed = false,
+  playedToday,
   onSelect,
   action,
-  children,
 }: {
   entry: PracticeEntry;
+  role: "revise" | "now";
   selected: boolean;
-  dimmed?: boolean;
+  playedToday: boolean;
   onSelect: () => void;
   action?: React.ReactNode;
-  children: React.ReactNode;
 }) {
+  const titleColour = playedToday ? "text-gray-500 line-through" : role === "now" ? "text-white" : "text-gray-300";
   return (
     <div
+      data-row
       aria-current={selected ? "true" : undefined}
       className={`flex items-center gap-2 rounded-md transition-colors ${
         selected ? "bg-gray-700/70 shadow-[inset_2px_0_0_#3b82f6]" : "hover:bg-gray-700/40"
-      } ${dimmed ? "opacity-50" : ""}`}
+      }`}
     >
-      <button onClick={onSelect} className="flex-1 min-w-0 flex items-center gap-2 px-2 py-1 text-left">
-        {children}
+      <button onClick={onSelect} className="flex-1 min-w-0 flex items-center gap-2.5 px-2 py-1.5 text-left">
+        <Tag role={role} muted={playedToday} />
+        <span className={`text-sm truncate flex-1 min-w-0 ${titleColour}`}>{entry.title}</span>
         {entry.pdfPage !== null && <span className="text-[11px] text-gray-500 shrink-0 tabular-nums">p.{entry.pdfPage}</span>}
       </button>
       {action && <span className="pr-1 shrink-0">{action}</span>}
@@ -219,12 +205,10 @@ function EntryRow({
 function Chips({
   book,
   entry,
-  dimmed,
   onGoToTab,
 }: {
   book: PracticeBookCard;
   entry: PracticeEntry;
-  dimmed: boolean;
   onGoToTab: (row: PracticeTabRow) => void;
 }) {
   if (entry.tabs.length === 0) return null;
@@ -238,12 +222,21 @@ function Chips({
     bookId: book.id,
     lastPracticed: entry.lastPracticed,
   };
-  return <ChipList tabs={entry.tabs} dimmed={dimmed} onOpen={(tab) => onGoToTab(practiceTabRow(source, tab))} />;
+  return <ChipList tabs={entry.tabs} indent onOpen={(tab) => onGoToTab(practiceTabRow(source, tab))} />;
 }
 
-function ChipList({ tabs, dimmed, onOpen }: { tabs: PracticeTabRef[]; dimmed: boolean; onOpen: (tab: PracticeTabRef) => void }) {
+function ChipList({
+  tabs,
+  indent = false,
+  onOpen,
+}: {
+  tabs: PracticeTabRef[];
+  /** Line the chips up with the row titles, past the REVISE / NOW tags. */
+  indent?: boolean;
+  onOpen: (tab: PracticeTabRef) => void;
+}) {
   return (
-    <div className={`flex flex-wrap gap-1 px-2 pt-0.5 pb-1 ${dimmed ? "opacity-50" : ""}`}>
+    <div className={`flex flex-wrap gap-1 pt-0.5 pb-1 ${indent ? "pl-[4.75rem] pr-2" : "px-2"}`}>
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -266,26 +259,29 @@ function Cover({ book }: { book: PracticeBookCard }) {
   const coverUrl = getBookCoverUrl(book);
   return coverUrl ? (
     // eslint-disable-next-line @next/next/no-img-element -- streamed from our own API, like every other cover
-    <img src={coverUrl} alt="" className="w-7 h-7 rounded object-cover bg-gray-700 shrink-0" loading="lazy" />
+    <img src={coverUrl} alt="" className="w-8 h-8 rounded object-cover bg-gray-700 shrink-0" loading="lazy" />
   ) : (
-    <div className="w-7 h-7 rounded bg-gray-700 flex items-center justify-center shrink-0">
-      <svg className="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <div className="w-8 h-8 rounded bg-gray-700 flex items-center justify-center shrink-0">
+      <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={NOTE_PATH} />
       </svg>
     </div>
   );
 }
 
-/** The small round ✓ that completes Now. */
+/**
+ * Mark complete: the exercise is finished (not "done for today" — playing
+ * it is what counts for today); the server marks the next exercise.
+ */
 function DoneButton({ title, onDone }: { title: string; onDone: () => Promise<void> }) {
   return (
     <PendingButton
       onClick={onDone}
-      ariaLabel={`Mark ${title} done`}
-      title="Done — mark it complete and move on"
-      className="w-6 h-6 shrink-0 flex items-center justify-center rounded-full border border-green-700/80 text-green-400 text-xs hover:bg-green-700/25 disabled:opacity-50"
+      ariaLabel={`Mark ${title} complete`}
+      title="Mark it complete and move on to the next one"
+      className="shrink-0 text-xs px-2 py-0.5 rounded border border-green-700/80 text-green-300 hover:bg-green-700/20 disabled:opacity-50"
     >
-      ✓
+      Mark complete
     </PendingButton>
   );
 }
@@ -355,10 +351,10 @@ function PendingButton({
 
 /** A jam track or YouTube video: opens its own page, as before. Its tabs follow as chips. */
 function OtherRow({ item, isDoneToday, onGoToOther, onGoToTab }: InProgressCardProps & { item: PracticeItem }) {
-  const done = isDoneToday(item.lastPracticed);
+  const playedToday = isDoneToday(item.lastPracticed);
   const tabs = item.tabs ?? [];
   return (
-    <div className={done ? "opacity-50" : ""}>
+    <div data-row>
       <button
         onClick={() => onGoToOther(item)}
         className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-gray-700/40 transition-colors text-left"
@@ -366,9 +362,9 @@ function OtherRow({ item, isDoneToday, onGoToOther, onGoToTab }: InProgressCardP
         <span className={`text-[10px] uppercase tracking-wide w-14 shrink-0 ${item.videoId ? "text-red-400" : "text-purple-400"}`}>
           {item.videoId ? "YouTube" : "Jam"}
         </span>
-        <span className="text-sm text-gray-300 truncate flex-1 min-w-0">{item.title}</span>
+        <span className={`text-sm truncate flex-1 min-w-0 ${playedToday ? "text-gray-500 line-through" : "text-gray-300"}`}>{item.title}</span>
       </button>
-      {tabs.length > 0 && <ChipList tabs={tabs} dimmed={false} onOpen={(tab) => onGoToTab(practiceTabRow(item, tab))} />}
+      {tabs.length > 0 && <ChipList tabs={tabs} onOpen={(tab) => onGoToTab(practiceTabRow(item, tab))} />}
     </div>
   );
 }

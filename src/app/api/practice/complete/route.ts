@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { completeAndAdvance, parseCursorRef } from "@/lib/bookCursorSync";
 import { prismaBookCursorStore } from "@/lib/bookCursorPrisma";
 
-// POST { kind: "track" | "video", id } — Home's ✓ Done: complete the item
+// POST { kind: "track" | "video", id } — Home's Mark complete: complete the item
 // and, when nothing else in its book is in progress, mark the next one.
 export async function POST(request: NextRequest) {
   try {

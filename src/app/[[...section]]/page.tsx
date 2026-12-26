@@ -2756,7 +2756,6 @@ export default function Home() {
           list={
             <HomeView
               refreshToken={homeRefreshToken}
-              openBookId={selectedBookDetail?.id ?? null}
               isSelected={homeIsSelected}
               onSelect={handleHomeSelect}
               onDone={handleHomeDone}

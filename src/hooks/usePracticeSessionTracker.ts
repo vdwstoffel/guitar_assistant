@@ -2,6 +2,7 @@
 
 import { useRef, useCallback, useEffect } from "react";
 import { playedRefForItem, type PlayedRef, type TrackableItem } from "@/lib/metrics/playedRef";
+import { announcePlayed } from "@/lib/metrics/playedEvent";
 
 const MIN_PLAY_SECONDS = 4;
 
@@ -22,11 +23,13 @@ async function markPlayed(state: TrackerState) {
   state.marked = true;
 
   try {
-    await fetch("/api/metrics/played", {
+    const res = await fetch("/api/metrics/played", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(state.ref),
     });
+    // Home greys out what was played today: let it know straight away.
+    if (res.ok) announcePlayed();
   } catch {
     // Don't block playback on tracking failures
   }

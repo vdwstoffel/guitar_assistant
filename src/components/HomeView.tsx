@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { otherPracticeItems, rankHomeSections, type PracticeItem } from "@/lib/homeSections";
+import { PRACTICE_PLAYED_EVENT } from "@/lib/metrics/playedEvent";
 import type { PracticeBookCard } from "@/lib/practiceBooks";
 import { isToday } from "@/lib/relativeDate";
 import InProgressCard, { type InProgressCardProps } from "./home/InProgressCard";
@@ -25,6 +26,14 @@ export default function HomeView({ refreshToken, ...cardProps }: HomeViewProps) 
   const [isLoading, setIsLoading] = useState(true);
   // Set when the books could not be fetched, so an outage never reads as "no books".
   const [loadFailed, setLoadFailed] = useState(false);
+  // Bumped when a play is recorded, so a row just played greys out without
+  // waiting for the next Mark complete, Start or reload.
+  const [playedTick, setPlayedTick] = useState(0);
+  useEffect(() => {
+    const onPlayed = () => setPlayedTick((n) => n + 1);
+    window.addEventListener(PRACTICE_PLAYED_EVENT, onPlayed);
+    return () => window.removeEventListener(PRACTICE_PLAYED_EVENT, onPlayed);
+  }, []);
 
   useEffect(() => {
     // Refetches can overlap (Done twice, a tab closed): only the latest may land.
@@ -51,7 +60,7 @@ export default function HomeView({ refreshToken, ...cardProps }: HomeViewProps) 
     return () => {
       cancelled = true;
     };
-  }, [refreshToken]);
+  }, [refreshToken, playedTick]);
 
   const sections = useMemo(() => rankHomeSections(books, otherPracticeItems(items), isDoneToday), [books, items]);
 
