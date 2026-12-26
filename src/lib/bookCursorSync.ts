@@ -2,6 +2,7 @@ import {
   orderBookItems,
   planAfterComplete,
   planMarkBook,
+  planSwitchToTabs,
   representativeRef,
   type CursorBook,
   type CursorRef,
@@ -17,7 +18,7 @@ export interface BookCursorStore {
   /** The book an item belongs to; null when the item is gone. */
   loadBookOf(ref: CursorRef): Promise<{ bookId: string; inProgress: boolean; book: CursorBook } | null>;
   loadBook(bookId: string): Promise<{ inProgress: boolean; book: CursorBook } | null>;
-  /** inProgress on, completed off; a track's source video follows it. */
+  /** inProgress on, completed off; a track's source video follows it (a tab has no partner). */
   markInProgress(ref: CursorRef): Promise<void>;
   /** completed on (dated now), inProgress off; the linked track or video follows it. */
   markCompleted(ref: CursorRef): Promise<void>;
@@ -27,7 +28,7 @@ export interface BookCursorStore {
 export function parseCursorRef(body: unknown): CursorRef | null {
   if (!body || typeof body !== "object") return null;
   const { kind, id } = body as { kind?: unknown; id?: unknown };
-  if (kind !== "track" && kind !== "video") return null;
+  if (kind !== "track" && kind !== "video" && kind !== "tab") return null;
   if (typeof id !== "string" || id.length === 0) return null;
   return { kind, id };
 }
@@ -45,7 +46,10 @@ export async function advanceAfterCompletion(store: BookCursorStore, ref: Cursor
   const loaded = await store.loadBookOf(ref);
   if (!loaded || !loaded.inProgress) return [];
   const items = orderBookItems(loaded.book);
-  return markAll(store, planAfterComplete(items, representativeRef(loaded.book, ref)));
+  const done = representativeRef(loaded.book, ref);
+  // A recording in a tab book is not one of its items: only tabs move the cursor there.
+  if (!items.some((i) => i.kind === done.kind && i.id === done.id)) return [];
+  return markAll(store, planAfterComplete(items, done));
 }
 
 /** A book just started (or re-started) with nothing picked gets its first unfinished item. */
@@ -53,6 +57,19 @@ export async function ensureBookHasProgress(store: BookCursorStore, bookId: stri
   const loaded = await store.loadBook(bookId);
   if (!loaded || !loaded.inProgress) return [];
   return markAll(store, planMarkBook(orderBookItems(loaded.book)));
+}
+
+/**
+ * A book just switched to practising from tabs (practiseFromTabs already
+ * true): each in-progress recording hands its place to its first unfinished
+ * tab, and a started book left with nothing in progress gets its first one.
+ * Returns everything it marked.
+ */
+export async function switchBookToTabs(store: BookCursorStore, bookId: string): Promise<CursorRef[]> {
+  const loaded = await store.loadBook(bookId);
+  if (!loaded) return [];
+  const carried = await markAll(store, planSwitchToTabs(loaded.book));
+  return [...carried, ...(await ensureBookHasProgress(store, bookId))];
 }
 
 /** Home's Mark complete. Null when the item does not exist. */

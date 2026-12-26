@@ -25,3 +25,29 @@ export function resetProgressData(): ResetProgressData {
     inProgress: false,
   };
 }
+
+export interface ProgressPatchData {
+  completed?: boolean;
+  completedAt?: Date | null;
+  inProgress?: boolean;
+}
+
+// The rules a PATCH applies to completed / inProgress: completing stamps
+// completedAt and clears inProgress; un-completing clears completedAt;
+// marking in progress clears completed. Shared by Track and TrackTab routes.
+export function progressPatchData(
+  body: { completed?: boolean; inProgress?: boolean },
+  now: Date,
+): ProgressPatchData {
+  const data: ProgressPatchData = {};
+  if (body.completed !== undefined) {
+    data.completed = body.completed;
+    data.completedAt = body.completed ? now : null;
+    if (body.completed) data.inProgress = false;
+  }
+  if (body.inProgress !== undefined) {
+    data.inProgress = body.inProgress;
+    if (body.inProgress) data.completed = false;
+  }
+  return data;
+}

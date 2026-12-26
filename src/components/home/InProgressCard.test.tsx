@@ -8,7 +8,7 @@ import InProgressCard from "./InProgressCard";
 afterEach(cleanup);
 
 const babylon: PracticeEntry = {
-  kind: "track", id: "babylon", title: "Babylon", pdfPage: 64, speed: 100, lastPracticed: null,
+  kind: "track", id: "babylon", title: "Babylon", pdfPage: 64, speed: 100, lastPracticed: null, trackId: null,
   tabs: [
     { id: "intro", name: "Intro riff", speed: 100, kind: "alphatex" },
     { id: "verse", name: "Verse", speed: 80, kind: "alphatex" },
@@ -16,7 +16,7 @@ const babylon: PracticeEntry = {
   ],
 };
 const demons: PracticeEntry = {
-  kind: "track", id: "demons", title: "Demon's Waltz", pdfPage: 61, speed: 100, lastPracticed: null,
+  kind: "track", id: "demons", title: "Demon's Waltz", pdfPage: 61, speed: 100, lastPracticed: null, trackId: null,
   tabs: [{ id: "d1", name: "Main riff", speed: 100, kind: "alphatex" }],
 };
 const card = (over: Partial<PracticeBookCard> = {}): PracticeBookCard => ({
@@ -166,6 +166,18 @@ describe("InProgressCard — every book open", () => {
     expect(props.onGoToTab).toHaveBeenCalledWith(
       expect.objectContaining({ id: "verse", songTitle: "Babylon", trackId: "babylon", bookVideoId: null, bookId: "book1", authorId: "a1" }),
     );
+  });
+
+  it("a tab entry shows no chips and says the tab's speed", () => {
+    const tabEntry: PracticeEntry = {
+      kind: "tab", id: "verse", title: "Verse", pdfPage: 64, speed: 80, lastPracticed: null, trackId: "babylon", tabs: [],
+    };
+    const props = renderCard(sections(card({ now: tabEntry, revise: null })));
+    expect(screen.getByTitle("The tab plays at 80%")).toBeTruthy();
+    // Open in Lessons, the row itself and Mark complete: no chip buttons.
+    expect(screen.getAllByRole("button")).toHaveLength(3);
+    fireEvent.click(screen.getByText("Verse"));
+    expect(props.onSelect).toHaveBeenCalledWith("book1", { kind: "tab", id: "verse" });
   });
 
   it("marks the selected row", () => {

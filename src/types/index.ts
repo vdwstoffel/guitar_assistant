@@ -15,6 +15,15 @@ export interface TrackTab {
   /** Exactly one of these is set: the lesson track or lesson video it belongs to. */
   trackId: string | null;
   bookVideoId: string | null;
+  /** Tab books only: the PDF page this tab belongs to. */
+  pdfPage?: number | null;
+  /** Tab books only: the chapter this tab is listed under (same book as its recording); null = uncategorized. */
+  chapterId?: string | null;
+  /** Tab books only: progress, kept like Track's. */
+  completed?: boolean;
+  inProgress?: boolean;
+  completedAt?: string | null;
+  lastPlayedAt?: string | null;
 }
 
 export interface Marker {
@@ -84,6 +93,8 @@ export interface Book {
   authorId: string;
   pdfPath: string | null;
   inProgress: boolean;
+  /** Its tabs are the practice items; recordings and videos are reference. */
+  practiseFromTabs?: boolean;
   trackCount: number;
   coverTrackPath: string | null;
   customCoverPath: string | null;
@@ -254,6 +265,8 @@ export interface BookSummary {
   customCoverPath: string | null;
   completedCount?: number; // Number of completed tracks/videos
   totalCount?: number; // Total tracks + videos
+  /** A tab book's scored tabs (its practice items); null for other books. */
+  tabCount?: number | null;
 }
 
 export interface AuthorSummary {

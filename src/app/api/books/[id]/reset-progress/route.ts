@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resetProgressData } from "@/lib/progress";
 
-// POST - Reset every track and video in a book back to its default state.
-// Clears completed / in-progress; leaves lastPlayedAt, favorites, markers,
-// loops, page flips and notes untouched.
+// POST - Reset every track, video and tab (a tab book's exercises) in a book
+// back to its default state. Clears completed / in-progress; leaves
+// lastPlayedAt, favorites, markers, loops, page flips and notes untouched.
 export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -23,8 +23,9 @@ export async function POST(
 
     const data = resetProgressData();
 
-    const [tracks, videos] = await prisma.$transaction([
+    const [tracks, tabs, videos] = await prisma.$transaction([
       prisma.track.updateMany({ where: { bookId: id }, data }),
+      prisma.trackTab.updateMany({ where: { track: { bookId: id } }, data }),
       prisma.bookVideo.updateMany({ where: { bookId: id }, data }),
       prisma.book.update({ where: { id }, data: { inProgress: false } }),
     ]);
@@ -32,6 +33,7 @@ export async function POST(
     return NextResponse.json({
       success: true,
       tracks: tracks.count,
+      tabs: tabs.count,
       videos: videos.count,
     });
   } catch (error) {

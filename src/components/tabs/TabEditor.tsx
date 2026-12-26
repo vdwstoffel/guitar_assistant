@@ -50,6 +50,9 @@ import {
   subscribeMix,
   getMix,
   getServerMix,
+  getExerciseMix,
+  getServerExerciseMix,
+  type MixScope,
   setMix,
   metronomeVolumeOf,
   countInVolumeOf,
@@ -95,6 +98,8 @@ export interface TabEditorProps {
    * player on it (a riff's take) that must stop when the tab starts.
    */
   onPlayingChange?: (playing: boolean) => void;
+  /** Which listening defaults apply: exercises from a tab book start with the click on. */
+  mixScope?: MixScope;
   /**
    * The notes at the caret: called when the caret moves to another beat and
    * when the beat under it changes, with the caret's bar and that beat's
@@ -274,6 +279,7 @@ export default function TabEditor({
   initialShowSource = true,
   onSave,
   onPlayingChange,
+  mixScope = "song",
   onCaretNote,
   tuningLocked,
   ref,
@@ -303,12 +309,16 @@ export default function TabEditor({
   // localStorage, unlike the practice speed, which belongs to the tab. Read
   // through a store so the server's first render and the client's agree —
   // see mixPrefs.ts.
-  const mix = useSyncExternalStore(subscribeMix, getMix, getServerMix);
+  const mix = useSyncExternalStore(
+    subscribeMix,
+    mixScope === "exercise" ? getExerciseMix : getMix,
+    mixScope === "exercise" ? getServerExerciseMix : getServerMix,
+  );
 
   const updateMix = useCallback((patch: Partial<MixPrefs>) => {
-    setMix({ ...getMix(), ...patch });
+    setMix({ ...getMix(mixScope), ...patch }, mixScope);
     containerRef.current?.focus();
-  }, []);
+  }, [mixScope]);
   // Which sound bank playback uses — the same kind of listening preference
   // as the mix, kept in localStorage and shared with the GP player through
   // src/lib/soundBank.ts. It changes only the samples the synth sounds with,

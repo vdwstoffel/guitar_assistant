@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { tabBookCounts } from "@/lib/tabBook";
 
 export async function GET() {
   try {
@@ -10,9 +11,13 @@ export async function GET() {
             orderBy: { name: "asc" },
             include: {
               _count: { select: { tracks: true, videos: true } },
+              // Every track of the book, chaptered or not (by bookId).
               tracks: {
                 orderBy: { trackNumber: "asc" },
-                select: { filePath: true, completed: true, favorite: true, sourceVideoId: true },
+                select: {
+                  filePath: true, completed: true, favorite: true, sourceVideoId: true,
+                  tabs: { select: { completed: true } },
+                },
               },
               videos: {
                 select: { completed: true },
@@ -61,8 +66,11 @@ export async function GET() {
         const standaloneTracks = allTracks.filter(t => !t.sourceVideoId);
         const completedTracks = standaloneTracks.filter(t => t.completed).length;
         const completedVideos = allVideos.filter(v => v.completed).length;
-        const completedCount = completedTracks + completedVideos;
-        const totalCount = standaloneTracks.length + allVideos.length;
+        // A tab book's items are its tabs (Book.practiseFromTabs): its
+        // recordings are reference only.
+        const { completedCount, totalCount } = book.practiseFromTabs
+          ? tabBookCounts(book.tracks)
+          : { completedCount: completedTracks + completedVideos, totalCount: standaloneTracks.length + allVideos.length };
 
         return {
           id: book.id,
@@ -76,6 +84,7 @@ export async function GET() {
           customCoverPath: book.coverPath ?? null,
           completedCount,
           totalCount,
+          tabCount: book.practiseFromTabs ? totalCount : null,
         };
       }),
     }));

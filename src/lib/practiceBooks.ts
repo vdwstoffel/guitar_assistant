@@ -3,6 +3,7 @@ import {
   orderBookItems,
   type CursorItem,
   type CursorKind,
+  type CursorTab,
   type CursorTrack,
   type CursorVideo,
 } from "@/lib/bookCursor";
@@ -26,6 +27,8 @@ export interface PracticeEntry {
   speed: number;
   tabs: PracticeTabRef[];
   lastPracticed: string | null;
+  /** A tab entry's recording (its tab plays beside it); null for a track or video. */
+  trackId: string | null;
 }
 
 export interface PracticeBookCard {
@@ -46,13 +49,20 @@ export interface PracticeBookCard {
 type ScoredTab = { id: string; name: string; playbackSpeed: number | null; sortOrder: number };
 type GpTab = { id: string; title: string; playbackSpeed: number | null; createdAt: Date | string };
 
+/** A scored tab, with what a tab book's Now row shows. */
+export interface PracticeSourceTab extends CursorTab {
+  playbackSpeed: number | null;
+  pdfPage: number | null;
+  lastPlayedAt: Date | string | null;
+}
+
 export interface PracticeSourceTrack extends CursorTrack {
   pdfPage: number | null;
   playbackSpeed: number | null;
   lastPlayedAt: Date | string | null;
   /** When the video this track's audio came from was last played, if it has one. */
   sourceVideoLastPlayedAt: Date | string | null;
-  tabs: ScoredTab[];
+  tabs: PracticeSourceTab[];
   gpTabs: GpTab[];
 }
 
@@ -71,9 +81,10 @@ export interface PracticeSourceBook {
   authorName: string;
   coverPath: string | null;
   firstTrackPath: string | null;
-  chapters: { sortOrder: number; tracks: PracticeSourceTrack[]; videos: PracticeSourceVideo[] }[];
+  chapters: { id?: string; sortOrder: number; tracks: PracticeSourceTrack[]; videos: PracticeSourceVideo[] }[];
   tracks: PracticeSourceTrack[];
   videos: PracticeSourceVideo[];
+  practiseFromTabs: boolean;
 }
 
 const iso = (d: Date | string | null): string | null => (d === null ? null : new Date(d).toISOString());
@@ -91,21 +102,32 @@ export function shapePracticeBook(src: PracticeSourceBook): PracticeBookCard {
   const tracks = new Map([...src.tracks, ...src.chapters.flatMap((ch) => ch.tracks)].map((t) => [t.id, t]));
   const videos = new Map([...src.videos, ...src.chapters.flatMap((ch) => ch.videos)].map((v) => [v.id, v]));
 
+  const tabOwners = new Map<string, { tab: PracticeSourceTab; track: PracticeSourceTrack }>();
+  if (src.practiseFromTabs) for (const t of tracks.values()) for (const tab of t.tabs) tabOwners.set(tab.id, { tab, track: t });
+
   const entry = (item: CursorItem | null): PracticeEntry | null => {
     if (!item) return null;
+    if (item.kind === "tab") {
+      const { tab, track } = tabOwners.get(item.id)!;
+      return {
+        kind: "tab", id: tab.id, title: tab.name, pdfPage: tab.pdfPage ?? track.pdfPage,
+        speed: clampPlaybackSpeed(tab.playbackSpeed), tabs: [],
+        lastPracticed: iso(tab.lastPlayedAt), trackId: track.id,
+      };
+    }
     if (item.kind === "track") {
       const t = tracks.get(item.id)!;
       return {
         kind: "track", id: t.id, title: t.title, pdfPage: t.pdfPage, speed: clampPlaybackSpeed(t.playbackSpeed),
         tabs: practiceTabRefs(t.tabs, t.gpTabs),
-        lastPracticed: later(t.lastPlayedAt, t.sourceVideoLastPlayedAt),
+        lastPracticed: later(t.lastPlayedAt, t.sourceVideoLastPlayedAt), trackId: null,
       };
     }
     const v = videos.get(item.id)!;
     return {
       kind: "video", id: v.id, title: item.title, pdfPage: v.pdfPage, speed: clampPlaybackSpeed(v.playbackSpeed),
       tabs: practiceTabRefs(v.tabs, v.gpTabs),
-      lastPracticed: iso(v.lastPlayedAt),
+      lastPracticed: iso(v.lastPlayedAt), trackId: null,
     };
   };
 

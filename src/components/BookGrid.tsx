@@ -58,7 +58,7 @@ const BookCard = memo(function BookCard({ book, authorName, onClick }: { book: B
 
       {/* Content count — a book can hold audio tracks, video lessons, or both */}
       <p className="text-gray-500 text-xs mt-1">
-        {formatBookContents(book.trackCount, book.videoCount, book.pdfPath)}
+        {formatBookContents(book.trackCount, book.videoCount, book.pdfPath, book.tabCount)}
       </p>
 
       {/* Progress Bar - Show if book has content */}

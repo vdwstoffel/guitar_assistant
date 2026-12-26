@@ -22,6 +22,9 @@ model Book {
   pdfPath    String?
   coverPath  String?
   inProgress Boolean     @default(false)
+  /// When on, this book's tabs (TrackTab) are its practice items and its
+  /// recordings and videos are reference material only. Off by default.
+  practiseFromTabs Boolean @default(false)
   author     Author      @relation(fields: [authorId], references: [id], onDelete: Cascade)
   tracks     Track[]
   videos     BookVideo[]
@@ -38,6 +41,8 @@ model Chapter {
   book      Book        @relation(fields: [bookId], references: [id], onDelete: Cascade)
   tracks    Track[]
   videos    BookVideo[]
+  /// Tab-book exercises listed under this chapter. Deleting it leaves them uncategorized.
+  tabs      TrackTab[]
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
 
@@ -106,6 +111,23 @@ model TrackTab {
   /// JamTrack, BookVideo and Video.
   playbackSpeed Int?
   sortOrder     Int     @default(0)
+  /// PDF page (index in the app's viewer, not the printed folio) this tab
+  /// belongs to. Used in a tab book (Book.practiseFromTabs).
+  pdfPage       Int?
+  /// Progress, kept like Track's. Applies only in a tab book
+  /// (Book.practiseFromTabs); ignored elsewhere.
+  completed     Boolean @default(false)
+  /// See completed.
+  inProgress    Boolean @default(false)
+  /// See completed.
+  completedAt   DateTime?
+  /// See completed.
+  lastPlayedAt  DateTime?
+  /// Tab books: the chapter this tab is listed under (a chapter of its
+  /// recording's book; the PATCH route enforces that). NULL = uncategorized.
+  /// Independent of the recording's own chapter.
+  chapterId     String?
+  chapter       Chapter? @relation(fields: [chapterId], references: [id], onDelete: SetNull)
   /// Belongs to exactly one lesson track or one lesson video, never both
   /// and never neither. SQLite cannot express that, so the routes enforce it
   /// (lib/tabOwner.ts).
@@ -116,6 +138,7 @@ model TrackTab {
 
   @@index([trackId])
   @@index([bookVideoId])
+  @@index([chapterId])
 }
 
 model BookVideo {

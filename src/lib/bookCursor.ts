@@ -9,6 +9,10 @@ import { compareTracksInBook, compareVideosInBook } from "@/lib/bookOrder";
  * extracted: a video with an extracted track is one exercise, and its track
  * stands for it (the two already keep completed / in-progress in step).
  *
+ * In a tab book (`practiseFromTabs`) the items are instead the scored tabs
+ * of its tracks: a track gives none of its own. A tab sits in the chapter
+ * its own `chapterId` names (never its recording's), in recording order.
+ *
  * Lessons may have several items in progress at once — similar exercises
  * are often practised together. Home shows only the first of them ("Now").
  * Nothing here ever plans to clear an in-progress flag: the plans only add
@@ -16,11 +20,22 @@ import { compareTracksInBook, compareVideosInBook } from "@/lib/bookOrder";
  * started with nothing picked.
  */
 
-export type CursorKind = "track" | "video";
+export type CursorKind = "track" | "video" | "tab";
 
 export interface CursorRef {
   kind: CursorKind;
   id: string;
+}
+
+export interface CursorTab {
+  id: string;
+  name: string;
+  sortOrder: number;
+  completed: boolean;
+  inProgress: boolean;
+  completedAt: Date | string | null;
+  /** Tab books: the chapter this exercise is listed under; null = uncategorized. */
+  chapterId?: string | null;
 }
 
 export interface CursorTrack {
@@ -30,6 +45,7 @@ export interface CursorTrack {
   completed: boolean;
   inProgress: boolean;
   completedAt: Date | string | null;
+  tabs?: CursorTab[];
 }
 
 export interface CursorVideo {
@@ -46,9 +62,10 @@ export interface CursorVideo {
 
 /** A book's items; `tracks` and `videos` at the top level are the uncategorized ones. */
 export interface CursorBook {
-  chapters: { sortOrder: number; tracks: CursorTrack[]; videos: CursorVideo[] }[];
+  chapters: { id?: string; sortOrder: number; tracks: CursorTrack[]; videos: CursorVideo[] }[];
   tracks: CursorTrack[];
   videos: CursorVideo[];
+  practiseFromTabs?: boolean;
 }
 
 export interface CursorItem extends CursorRef {
@@ -79,6 +96,11 @@ const fromTrack = (t: CursorTrack): CursorItem => ({
   completed: t.completed, inProgress: t.inProgress, completedAt: millis(t.completedAt),
 });
 
+const fromTab = (t: CursorTab): CursorItem => ({
+  kind: "tab", id: t.id, title: t.name,
+  completed: t.completed, inProgress: t.inProgress, completedAt: millis(t.completedAt),
+});
+
 const fromVideo = (v: CursorVideo): CursorItem => ({
   kind: "video", id: v.id, title: v.title ?? v.filename,
   completed: v.completed, inProgress: v.inProgress, completedAt: millis(v.completedAt),
@@ -92,17 +114,55 @@ function groupItems(tracks: CursorTrack[], videos: CursorVideo[]): CursorItem[] 
   ];
 }
 
+const standaloneVideos = (videos: CursorVideo[]): CursorItem[] =>
+  videos.filter((v) => !v.extractedTrackId).sort(compareVideosInBook).map(fromVideo);
+
+/** Tab books: each chapter's own tabs (from every track), its videos, then the uncategorized ones. */
+function tabBookItems(book: CursorBook): CursorItem[] {
+  const chapters = [...book.chapters].sort((a, b) => a.sortOrder - b.sortOrder);
+  const known = new Set(chapters.flatMap((ch) => (ch.id === undefined ? [] : [ch.id])));
+  const tracks = [...book.chapters.flatMap((ch) => ch.tracks), ...book.tracks].sort(compareTracksInBook);
+  const tabsWhere = (keep: (chapterId: string | null) => boolean): CursorItem[] =>
+    tracks.flatMap((tr) =>
+      [...(tr.tabs ?? [])].filter((x) => keep(x.chapterId ?? null)).sort((a, b) => a.sortOrder - b.sortOrder).map(fromTab),
+    );
+  return [
+    ...chapters.flatMap((ch) => [
+      ...tabsWhere((id) => id !== null && id === ch.id),
+      ...standaloneVideos(ch.videos),
+    ]),
+    ...tabsWhere((id) => id === null || !known.has(id)),
+    ...standaloneVideos(book.videos),
+  ];
+}
+
 /** Every item in the order Lessons lists them: chapters first, then the uncategorized ones. */
 export function orderBookItems(book: CursorBook): CursorItem[] {
+  if (book.practiseFromTabs === true) return tabBookItems(book);
   return [
     ...[...book.chapters].sort((a, b) => a.sortOrder - b.sortOrder).flatMap((ch) => groupItems(ch.tracks, ch.videos)),
     ...groupItems(book.tracks, book.videos),
   ];
 }
 
+/**
+ * Turning a book into a tab book: each in-progress track hands its flag to
+ * its first unfinished tab, unless one of its tabs is already in progress.
+ */
+export function planSwitchToTabs(book: CursorBook): CursorRef[] {
+  const tracks = [...book.chapters.flatMap((ch) => ch.tracks), ...book.tracks];
+  return tracks.flatMap((tr): CursorRef[] => {
+    if (!tr.inProgress) return [];
+    const tabs = [...(tr.tabs ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+    if (tabs.some((x) => x.inProgress)) return [];
+    const first = tabs.find((x) => !x.completed);
+    return first ? [{ kind: "tab", id: first.id }] : [];
+  });
+}
+
 /** The item a ref counts as: a video whose audio was extracted counts as that track. */
 export function representativeRef(book: CursorBook, ref: CursorRef): CursorRef {
-  if (ref.kind !== "video") return ref;
+  if (ref.kind !== "video") return ref; // tracks and tabs stand for themselves
   const video = [...book.videos, ...book.chapters.flatMap((ch) => ch.videos)].find((v) => v.id === ref.id);
   return video?.extractedTrackId ? { kind: "track", id: video.extractedTrackId } : ref;
 }

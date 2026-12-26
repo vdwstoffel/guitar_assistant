@@ -6,10 +6,12 @@ import {
   orderBookItems,
   planAfterComplete,
   planMarkBook,
+  planSwitchToTabs,
   representativeRef,
   reviseOf,
   type CursorBook,
   type CursorItem,
+  type CursorTab,
   type CursorTrack,
   type CursorVideo,
 } from "./bookCursor";
@@ -28,6 +30,12 @@ const v = (id: string, n: number | null, over: Over & { sortOrder?: number; extr
 const book = (tracks: CursorTrack[], videos: CursorVideo[] = [], chapters: CursorBook["chapters"] = []): CursorBook => ({
   chapters, tracks, videos,
 });
+const tab = (id: string, sortOrder: number, over: Over = {}): CursorTab => ({
+  id, name: over.title ?? id, sortOrder,
+  completed: over.completed ?? false, inProgress: over.inProgress ?? false, completedAt: over.completedAt ?? null,
+});
+const withTabs = (track: CursorTrack, ...tabs: CursorTab[]): CursorTrack => ({ ...track, tabs });
+const tabBook = (tracks: CursorTrack[], videos: CursorVideo[] = []): CursorBook => ({ ...book(tracks, videos), practiseFromTabs: true });
 const ids = (items: CursorItem[] | { id: string }[]) => items.map((i) => i.id);
 const done = { completed: true };
 const doing = { inProgress: true };
@@ -231,5 +239,123 @@ describe("bookPracticeState", () => {
   it("has Now and Revise and no start target while working through a book", () => {
     const state = bookPracticeState(flat(t("a", 1, done), t("b", 2, doing), t("c", 3)));
     expect(state).toMatchObject({ now: { id: "b" }, revise: { id: "a" }, startTarget: null, complete: false });
+  });
+});
+
+describe("tab books", () => {
+  const two = [
+    withTabs(t("T2", 2), tab("b", 1), tab("a", 0)),
+    withTabs(t("T1", 1), tab("x", 0)),
+  ];
+
+  it("a tab book lists each track's tabs in sortOrder instead of the track", () => {
+    const items = orderBookItems(tabBook(two));
+    expect(items.map((i) => i.title)).toEqual(["x", "a", "b"]);
+    expect(items.every((i) => i.kind === "tab")).toBe(true);
+  });
+
+  it("a track with no tabs gives no item in a tab book", () => {
+    expect(orderBookItems(tabBook([t("bare", 1), withTabs(t("T", 2), tab("a", 0))])).map((i) => i.id)).toEqual(["a"]);
+    expect(orderBookItems(tabBook([t("bare", 1)]))).toEqual([]);
+  });
+
+  it("without the switch, tabs are ignored", () => {
+    const off: CursorBook = { ...book(two), practiseFromTabs: false };
+    expect(orderBookItems(off)).toEqual(orderBookItems(book(two.map(({ tabs: _tabs, ...rest }) => rest))));
+    expect(orderBookItems(off).map((i) => [i.kind, i.id])).toEqual([["track", "T1"], ["track", "T2"]]);
+  });
+
+  it("videos stay items in a tab book", () => {
+    const items = orderBookItems(tabBook([withTabs(t("T", 1), tab("a", 0))], [v("vid", 1)]));
+    expect(items.map((i) => [i.kind, i.id])).toEqual([["tab", "a"], ["video", "vid"]]);
+  });
+
+  it("Now, Revise and planAfterComplete work on tab items", () => {
+    const items = orderBookItems(tabBook([withTabs(t("T", 1), tab("a", 0, done), tab("b", 1, doing), tab("c", 2))]));
+    const state = bookPracticeState(items);
+    expect(state.now?.id).toBe("b");
+    expect(state.revise?.id).toBe("a");
+
+    const after = orderBookItems(tabBook([withTabs(t("T", 1), tab("a", 0, done), tab("b", 1, done), tab("c", 2))]));
+    expect(planAfterComplete(after, { kind: "tab", id: "b" })).toEqual([{ kind: "tab", id: "c" }]);
+  });
+
+  it("representativeRef returns a tab ref unchanged", () => {
+    expect(representativeRef(tabBook([]), { kind: "tab", id: "a" })).toEqual({ kind: "tab", id: "a" });
+  });
+});
+
+describe("tab chapters", () => {
+  const inCh = (id: string, chapterId: string | null, sortOrder = 0): CursorTab => ({ ...tab(id, sortOrder), chapterId });
+  const chBook = (
+    chapters: { id: string; sortOrder: number; tracks: CursorTrack[]; videos?: CursorVideo[] }[],
+    tracks: CursorTrack[] = [],
+    videos: CursorVideo[] = [],
+  ): CursorBook => ({
+    practiseFromTabs: true,
+    chapters: chapters.map((c) => ({ ...c, videos: c.videos ?? [] })),
+    tracks, videos,
+  });
+
+  it("a tab book groups tabs by their own chapter, not their recording's", () => {
+    // The recording sits in chapter A, but its tabs belong to B, A and nothing.
+    const rec = withTabs(t("rec", 1), inCh("tb", "B"), inCh("ta", "A", 1), inCh("tn", null, 2));
+    const b = chBook(
+      [{ id: "A", sortOrder: 0, tracks: [rec] }, { id: "B", sortOrder: 1, tracks: [] }],
+    );
+    expect(ids(orderBookItems(b))).toEqual(["ta", "tb", "tn"]);
+  });
+
+  it("within a chapter tabs follow recording order then sortOrder", () => {
+    const r1 = withTabs(t("r1", 1), inCh("a2", "C", 1), inCh("a1", "C", 0));
+    const r2 = withTabs(t("r2", 2), inCh("b1", "C", 0));
+    // r2 is a chapter track and r1 is loose: still gathered from both and sorted by recording.
+    const b = chBook([{ id: "C", sortOrder: 0, tracks: [r2] }], [r1]);
+    expect(ids(orderBookItems(b))).toEqual(["a1", "a2", "b1"]);
+  });
+
+  it("tabs without a chapter come after all chapters", () => {
+    const loose = withTabs(t("l", 1), inCh("free", null));
+    const rec = withTabs(t("r", 9), inCh("in", "C"));
+    const b = chBook([{ id: "C", sortOrder: 0, tracks: [rec] }], [loose]);
+    expect(ids(orderBookItems(b))).toEqual(["in", "free"]);
+  });
+
+  it("a tab whose chapterId is not one of the book's chapters counts as uncategorized", () => {
+    const rec = withTabs(t("r", 1), inCh("stray", "gone"), inCh("in", "C", 1));
+    const b = chBook([{ id: "C", sortOrder: 0, tracks: [] }], [rec]);
+    expect(ids(orderBookItems(b))).toEqual(["in", "stray"]);
+  });
+
+  it("a chapter's videos follow its tabs; uncategorized videos come last", () => {
+    const rec = withTabs(t("r", 1), inCh("in", "C"), inCh("free", null, 1));
+    const b = chBook([{ id: "C", sortOrder: 0, tracks: [], videos: [v("cv", 1)] }], [rec], [v("lv", 1)]);
+    expect(ids(orderBookItems(b))).toEqual(["in", "cv", "free", "lv"]);
+  });
+
+  it("a tab book whose tabs have no chapters orders exactly as before", () => {
+    const b = tabBook([withTabs(t("T2", 2), tab("b", 1), tab("a", 0)), withTabs(t("T1", 1), tab("x", 0))]);
+    expect(ids(orderBookItems(b))).toEqual(["x", "a", "b"]);
+  });
+});
+
+describe("planSwitchToTabs", () => {
+  it("marks the first unfinished tab of each in-progress track", () => {
+    const b = book([
+      withTabs(t("1", 1, doing), tab("t1", 0, done), tab("t2", 1)),
+      withTabs(t("2", 2), tab("t3", 0)),
+      t("3", 3, doing),
+    ]);
+    expect(planSwitchToTabs(b)).toEqual([{ kind: "tab", id: "t2" }]);
+  });
+
+  it("adds nothing when the track already has a tab in progress", () => {
+    const b = book([withTabs(t("1", 1, doing), tab("t1", 0, doing), tab("t2", 1))]);
+    expect(planSwitchToTabs(b)).toEqual([]);
+  });
+
+  it("looks in chapters too", () => {
+    const b = book([], [], [{ sortOrder: 0, tracks: [withTabs(t("1", 1, doing), tab("t1", 0))], videos: [] }]);
+    expect(planSwitchToTabs(b)).toEqual([{ kind: "tab", id: "t1" }]);
   });
 });

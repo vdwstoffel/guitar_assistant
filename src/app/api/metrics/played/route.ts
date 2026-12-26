@@ -3,11 +3,13 @@ import { prisma } from "@/lib/prisma";
 
 export async function POST(request: NextRequest) {
   try {
-    const { trackId, jamTrackId, bookVideoId, videoId } = await request.json();
+    const { trackId, jamTrackId, bookVideoId, videoId, trackTabId } = await request.json();
     const now = new Date();
 
     if (trackId) {
       await prisma.track.update({ where: { id: trackId }, data: { lastPlayedAt: now } });
+    } else if (trackTabId) {
+      await prisma.trackTab.update({ where: { id: trackTabId }, data: { lastPlayedAt: now } });
     } else if (jamTrackId) {
       await prisma.jamTrack.update({ where: { id: jamTrackId }, data: { lastPlayedAt: now } });
     } else if (bookVideoId) {
@@ -16,7 +18,7 @@ export async function POST(request: NextRequest) {
       await prisma.video.update({ where: { id: videoId }, data: { lastPlayedAt: now } });
     } else {
       return NextResponse.json(
-        { error: "trackId, jamTrackId, bookVideoId, or videoId required" },
+        { error: "trackId, trackTabId, jamTrackId, bookVideoId, or videoId required" },
         { status: 400 }
       );
     }

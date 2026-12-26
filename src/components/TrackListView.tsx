@@ -14,6 +14,31 @@ import VideoEditModal from "./modals/VideoEditModal";
 import ChapterEditModal from "./modals/ChapterEditModal";
 import NotesModal from "./modals/NotesModal";
 import { compareTracksInBook, compareVideosInBook } from "@/lib/bookOrder";
+import TabBookList from "./TabBookList";
+import TabItemEditModal from "./modals/TabItemEditModal";
+import { tabBookGroups, tabBookProgress, type TabBookRow } from "@/lib/tabBook";
+import { isToday } from "@/lib/relativeDate";
+
+const playedToday = (lastPlayedAt: string | null) => (lastPlayedAt ? isToday(lastPlayedAt) : false);
+
+/**
+ * A tab book's recordings: folded away under "Recordings (N)", for
+ * reference. Any other book shows them as they are, with nothing around.
+ */
+function RecordingsFold({ folded, count, children }: { folded: boolean; count: number; children: React.ReactNode }) {
+  if (!folded) return <>{children}</>;
+  return (
+    <details className="mt-4 group/recordings">
+      <summary className="flex items-center gap-2 px-3 py-2 rounded cursor-pointer hover:bg-gray-800 list-none [&::-webkit-details-marker]:hidden">
+        <svg className="w-3 h-3 text-gray-500 transition-transform shrink-0 group-open/recordings:rotate-90" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M8 5l8 7-8 7V5z" />
+        </svg>
+        <span className="text-sm font-semibold text-gray-400">Recordings ({count})</span>
+      </summary>
+      <div className="mt-2">{children}</div>
+    </details>
+  );
+}
 
 const BookCover = memo(function BookCover({ book }: { book: Book }) {
   const [hasError, setHasError] = useState(false);
@@ -93,6 +118,22 @@ interface TrackListViewProps {
   videoTabRows?: (video: BookVideo) => TrackTabRow[];
   /** Open a video's Guitar Tabs list (rowId null), or one tab in the practice dock. */
   onVideoTabs?: (video: BookVideo, rowId: string | null) => void;
+  /** Switch the book's "Practise from tabs" on or off (from its edit dialog). */
+  onBookPractiseFromTabs?: (bookId: string, value: boolean) => Promise<void>;
+  /** Tab books (book.practiseFromTabs): the tab opened last, highlighted. */
+  activeTabItemId?: string | null;
+  /** Tab books: open an exercise's tab with the book at its page. */
+  onTabItemOpen?: (row: TabBookRow) => void;
+  /** Tab books: play the recording from the exercise's marker. */
+  onTabItemListen?: (row: TabBookRow) => void;
+  /** Tab books: mark an exercise in progress or complete. */
+  onTabItemProgress?: (row: TabBookRow, patch: { completed?: boolean; inProgress?: boolean }) => Promise<void>;
+  /** Tab books: give an exercise the page the book is open at. */
+  onTabItemAssignPage?: (row: TabBookRow, page: number) => Promise<void>;
+  /** Tab books: rename an exercise, set its own page (null: its recording's) and its chapter (null: uncategorized). */
+  onTabItemSave?: (row: TabBookRow, name: string, pdfPage: number | null, chapterId: string | null) => Promise<void>;
+  /** Tab books: list an exercise under another chapter (null: uncategorized). */
+  onTabItemMoveToChapter?: (row: TabBookRow, chapterId: string | null) => Promise<void>;
 }
 
 export default memo(function TrackListView({
@@ -135,8 +176,17 @@ export default memo(function TrackListView({
   extractingVideoId,
   videoTabRows,
   onVideoTabs,
+  onBookPractiseFromTabs,
+  activeTabItemId = null,
+  onTabItemOpen,
+  onTabItemListen,
+  onTabItemProgress,
+  onTabItemAssignPage,
+  onTabItemSave,
+  onTabItemMoveToChapter,
 }: TrackListViewProps) {
   const [editingBook, setEditingBook] = useState(false);
+  const [editingTabRow, setEditingTabRow] = useState<TabBookRow | null>(null);
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
   const [editingVideo, setEditingVideo] = useState<BookVideo | null>(null);
   const [notesTarget, setNotesTarget] = useState<{ type: 'track' | 'bookVideo'; id: string; title: string; notes: string | null } | null>(null);
@@ -245,14 +295,29 @@ export default memo(function TrackListView({
     return map;
   }, [allBookTracks]);
 
-  // Calculate book completion progress
+  // A tab book's exercises: its recordings' tabs, in book order, by the tabs' chapters.
+  const tabGroups = useMemo(() => (book.practiseFromTabs ? tabBookGroups(book) : []), [book]);
+  const tabRows = useMemo(() => tabGroups.flatMap((g) => g.rows), [tabGroups]);
+
+  // The chapters listed with the recordings. A tab book's leaves out the ones
+  // holding only tabs: they list with the exercises, and would show here empty.
+  const recordingChapters = useMemo(
+    () =>
+      [...(book.chapters ?? [])]
+        .filter((ch) => !book.practiseFromTabs || ch.tracks.length > 0 || ch.videos.length > 0)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [book.chapters, book.practiseFromTabs]
+  );
+
+  // Calculate book completion progress (a tab book's: its tab items')
   const bookProgress = useMemo(() => {
     const completedTracks = allBookTracks.filter(t => t.completed).length;
     const completedVideos = allBookVideos.filter(v => v.completed).length;
     const totalTracks = allBookTracks.length;
     const totalVideos = allBookVideos.length;
-    const totalItems = totalTracks + totalVideos;
-    const completedItems = completedTracks + completedVideos;
+    const { totalItems, completedItems } = book.practiseFromTabs
+      ? tabBookProgress(tabRows)
+      : { totalItems: totalTracks + totalVideos, completedItems: completedTracks + completedVideos };
 
     const percentage = totalItems > 0
       ? Math.round((completedItems / totalItems) * 100)
@@ -267,7 +332,7 @@ export default memo(function TrackListView({
       completedItems,
       percentage
     };
-  }, [allBookTracks, allBookVideos]);
+  }, [allBookTracks, allBookVideos, book.practiseFromTabs, tabRows]);
 
   const hasMediaTabs = allBookTracks.length > 0 && allBookVideos.length > 0;
   const mediaFilter = hasMediaTabs ? mediaTab : undefined;
@@ -462,6 +527,17 @@ export default memo(function TrackListView({
           onCoverDelete={onCoverDelete}
           onDelete={onBookDelete}
           onResetProgress={onBookResetProgress}
+          onPractiseFromTabsChange={onBookPractiseFromTabs ? (value) => onBookPractiseFromTabs(book.id, value) : undefined}
+        />
+      )}
+
+      {/* Tab Item Edit Modal */}
+      {editingTabRow && onTabItemSave && (
+        <TabItemEditModal
+          row={editingTabRow}
+          chapters={book.chapters || []}
+          onClose={() => setEditingTabRow(null)}
+          onSave={(name, pdfPage, chapterId) => onTabItemSave(editingTabRow, name, pdfPage, chapterId)}
         />
       )}
 
@@ -628,7 +704,7 @@ export default memo(function TrackListView({
           </div>
           <p className="text-sm sm:text-base text-gray-400">{author.name}</p>
           <p className="text-gray-500 text-xs sm:text-sm mt-1">
-            {formatBookContents(book.trackCount, bookProgress.totalVideos, book.pdfPath)}
+            {formatBookContents(book.trackCount, bookProgress.totalVideos, book.pdfPath, book.practiseFromTabs ? tabRows.length : null)}
           </p>
 
           {/* Book Progress - Show if there are any tracks or videos */}
@@ -653,7 +729,7 @@ export default memo(function TrackListView({
               </div>
 
               {/* Detailed breakdown if both tracks and videos exist */}
-              {bookProgress.totalTracks > 0 && bookProgress.totalVideos > 0 && (
+              {!book.practiseFromTabs && bookProgress.totalTracks > 0 && bookProgress.totalVideos > 0 && (
                 <div className="text-xs text-gray-500">
                   {bookProgress.completedTracks}/{bookProgress.totalTracks} tracks · {bookProgress.completedVideos}/{bookProgress.totalVideos} videos
                 </div>
@@ -940,11 +1016,32 @@ export default memo(function TrackListView({
         </div>
       )}
 
+      {/* A tab book: its tabs are the exercises; the recordings fold away below. */}
+      {book.practiseFromTabs && (
+        <TabBookList
+          key={book.id}
+          bookId={book.id}
+          groups={tabGroups}
+          activeTabId={activeTabItemId}
+          currentPdfPage={currentPdfPage ?? 1}
+          isPlayedToday={playedToday}
+          onOpen={(row) => onTabItemOpen?.(row)}
+          onListen={(row) => onTabItemListen?.(row)}
+          onInProgress={(row, value) => onTabItemProgress?.(row, { inProgress: value })}
+          onComplete={(row, value) => onTabItemProgress?.(row, { completed: value })}
+          onAssignPage={(row, page) => onTabItemAssignPage?.(row, page)}
+          onEdit={setEditingTabRow}
+          onMoveToChapter={(row, chapterId) => onTabItemMoveToChapter?.(row, chapterId)}
+          onChapterEdit={setEditingChapter}
+          onChapterDelete={(chapter) => handleDeleteChapter(chapter.id)}
+        />
+      )}
+
+      <RecordingsFold folded={!!book.practiseFromTabs} count={allBookTracks.length + allBookVideos.length}>
       {/* Chapters */}
-      {book.chapters && book.chapters.length > 0 && (
+      {recordingChapters.length > 0 && (
         <div className="mb-4">
-          {book.chapters
-            .sort((a, b) => a.sortOrder - b.sortOrder)
+          {recordingChapters
             .map((chapter) => (
               <ChapterSection
                 key={chapter.id}
@@ -1524,6 +1621,7 @@ export default memo(function TrackListView({
           </>
         );
       })()}
+      </RecordingsFold>
 
       {/* Notes Modal */}
       {notesTarget && (

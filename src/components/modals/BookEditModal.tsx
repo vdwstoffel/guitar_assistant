@@ -14,9 +14,11 @@ export interface BookEditModalProps {
   onCoverDelete?: (bookId: string) => Promise<void>;
   onDelete?: (bookId: string) => Promise<void>;
   onResetProgress?: (bookId: string) => Promise<void>;
+  /** "Practise from tabs": saved as soon as it is ticked, not with Save. */
+  onPractiseFromTabsChange?: (value: boolean) => Promise<void>;
 }
 
-export default function BookEditModal({ book, authorName, onClose, onSave, onCoverUpload, onCoverUploadFromUrl, onCoverDelete, onDelete, onResetProgress }: BookEditModalProps) {
+export default function BookEditModal({ book, authorName, onClose, onSave, onCoverUpload, onCoverUploadFromUrl, onCoverDelete, onDelete, onResetProgress, onPractiseFromTabsChange }: BookEditModalProps) {
   const [editBookName, setEditBookName] = useState(book.name);
   const [editAuthorName, setEditAuthorName] = useState(authorName);
   const [isSaving, setIsSaving] = useState(false);
@@ -29,6 +31,8 @@ export default function BookEditModal({ book, authorName, onClose, onSave, onCov
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [coverUrl, setCoverUrl] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
+  const [practiseFromTabs, setPractiseFromTabs] = useState(book.practiseFromTabs ?? false);
+  const [isSwitching, setIsSwitching] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const currentCoverUrl = coverPreview || getBookCoverUrl(book);
@@ -36,6 +40,12 @@ export default function BookEditModal({ book, authorName, onClose, onSave, onCov
   const videoCount = book.videos?.length ?? 0;
   const trackLabel = `${book.trackCount} track${book.trackCount !== 1 ? "s" : ""}`;
   const videoLabel = `${videoCount} video${videoCount !== 1 ? "s" : ""}`;
+  // A tab book's exercises are its tabs, and a reset clears their ticks too.
+  const tabCount = [...(book.tracks ?? []), ...(book.chapters ?? []).flatMap((ch) => ch.tracks)]
+    .reduce((n, t) => n + (t.tabs?.length ?? 0), 0);
+  const resetLabel = practiseFromTabs
+    ? `${tabCount} exercise${tabCount !== 1 ? "s" : ""} (tabs), ${trackLabel} and ${videoLabel}`
+    : `${trackLabel} and ${videoLabel}`;
 
   const handleSave = async () => {
     if (!editBookName.trim() || !editAuthorName.trim()) return;
@@ -47,6 +57,20 @@ export default function BookEditModal({ book, authorName, onClose, onSave, onCov
       console.error("Failed to save book metadata:", error);
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handlePractiseFromTabsChange = async (value: boolean) => {
+    if (!onPractiseFromTabsChange) return;
+    setPractiseFromTabs(value);
+    setIsSwitching(true);
+    try {
+      await onPractiseFromTabsChange(value);
+    } catch (error) {
+      console.error("Failed to switch Practise from tabs:", error);
+      setPractiseFromTabs(!value);
+    } finally {
+      setIsSwitching(false);
     }
   };
 
@@ -243,19 +267,36 @@ export default function BookEditModal({ book, authorName, onClose, onSave, onCov
             />
           </div>
         </div>
+        {onPractiseFromTabsChange && (
+          <div className="mt-4">
+            <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={practiseFromTabs}
+                onChange={(e) => handlePractiseFromTabsChange(e.target.checked)}
+                disabled={isSwitching}
+                className="w-4 h-4 accent-green-500"
+              />
+              Practise from tabs
+            </label>
+            <p className="text-xs text-gray-500 mt-1 ml-6">
+              List this book&apos;s tabs as its exercises; the recordings stay under Recordings for reference.
+            </p>
+          </div>
+        )}
         {/* Reset Progress */}
         {onResetProgress && (
           <div className="mt-6 pt-4 border-t border-gray-700">
             <h4 className="text-sm font-medium text-gray-300 mb-1">Reset Progress</h4>
             <p className="text-xs text-gray-500 mb-3">
-              Clears complete / in-progress on all {trackLabel} and {videoLabel} in this book.
+              Clears complete / in-progress on all {resetLabel} in this book.
               Last-played dates and favourites are kept.
             </p>
             {showResetConfirm ? (
               <div className="p-3 bg-yellow-900/20 border border-yellow-700/50 rounded-lg">
                 <p className="text-sm text-yellow-200 mb-3">
                   Reset progress for <span className="font-semibold">{book.name}</span>?
-                  All {trackLabel} and {videoLabel} go back to the default state.
+                  All {resetLabel} go back to the default state.
                 </p>
                 <div className="flex gap-2 justify-end">
                   <button

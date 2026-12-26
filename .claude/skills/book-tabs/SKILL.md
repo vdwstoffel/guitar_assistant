@@ -176,14 +176,43 @@ Do this for each exercise. Files live in `$DIR`.
    - `--set-page`: give the page where the track's material starts. It only
      fills an empty `pdfPage`, and it prints what it did or would do (also
      with `--dry-run`).
+   - `--page N` is the TAB's own page (works with `--replace`); `--set-page`
+     is the track's. In a tab book (`Practise from tabs` on) always pass
+     `--page` with the PDF page the exercise is printed on: the book lists
+     its tabs by it.
 
 If the user pasted a screenshot instead of naming pages: save it to `$OUT`,
 ask which book/track it belongs to if they didn't say, crop it with
 `crop.py`, then follow steps 3–4.
 
-## 5. Report
+## 5. Markers on a recording that holds several exercises
+
+Give each recorded exercise a marker named exactly like its tab ("17"), so
+the user can jump to it (the user liked this, 2026-12-26). Place it about
+0.5 s before the exercise's first note, which is just after its count-in. An
+exercise played slow then fast gets one marker, at the first pass.
+
+1. **Find the exercises:**
+   `$OUT/venv/bin/python $SKILL/scripts/segments.py <track id>` (it needs
+   numpy, and its docstring says how to set that up).
+   - It lists each sounding stretch with its opening pitches. E2 A2 D3 G3 B3
+     E4 are the open strings, and count-in clicks show as ~0.15 s stretches
+     with no pitch.
+   - Match the stretches to exercises by their opening notes and by book
+     order. Exercises not on the recording are simply missing from it, even
+     when the book prints a cassette or CD icon.
+   - Tune `--db` / `--gap` if stretches merge or split.
+2. **Save the markers:**
+   `python3 $SKILL/scripts/marker.py add <track id> "<name>" <seconds>`
+   (also `list`, `update … [--rename NEW]`, `rename`).
+   - Markers the user made are theirs. Rename one only when its name doesn't
+     match the book's label, move it only when it is clearly on the wrong
+     exercise, and never delete one. Report every change.
+
+## 6. Report
 
 One line per exercise: label → track → tab name, tempo, bar count. Then:
+- markers added, renamed or moved (old → new)
 - skipped items and anything you were unsure of (with the bar)
 - the pages as `PDF p.21 (printed p.20)`
 - a reminder to listen through once: a wrong fret still validates.

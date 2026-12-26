@@ -203,7 +203,7 @@ function EntryRow({
         <Tag role={role} muted={playedToday} />
         <span className={`text-sm truncate min-w-0 ${titleColour}`}>{entry.title}</span>
         {speed !== 100 && (
-          <span className="text-[11px] text-amber-400 tabular-nums shrink-0" title={`The ${entry.kind === "video" ? "video" : "recording"} plays at ${speed}%`}>
+          <span className="text-[11px] text-amber-400 tabular-nums shrink-0" title={`The ${entry.kind === "video" ? "video" : entry.kind === "tab" ? "tab" : "recording"} plays at ${speed}%`}>
             {speed}%
           </span>
         )}

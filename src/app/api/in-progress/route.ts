@@ -51,8 +51,11 @@ export async function GET() {
 
     const [tracks, jamTracks, bookVideos, videos, completedTracks, completedJamTracks] =
       await Promise.all([
+        // A tab book's recordings are reference only (Book.practiseFromTabs:
+        // its exercises are its tabs), so neither this list nor the revisit
+        // pool below offers them.
         prisma.track.findMany({
-          where: { inProgress: true, completed: false, book: { inProgress: true } },
+          where: { inProgress: true, completed: false, book: { inProgress: true, practiseFromTabs: false } },
           select: {
             id: true,
             title: true,
@@ -92,7 +95,7 @@ export async function GET() {
           select: { id: true, title: true, lastPlayedAt: true },
         }),
         prisma.track.findMany({
-          where: { completed: true },
+          where: { completed: true, book: { practiseFromTabs: false } },
           select: {
             id: true,
             title: true,

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { progressPatchData } from "@/lib/progress";
 import * as path from "path";
 import * as fs from "fs";
 import NodeID3 from "node-id3";
@@ -77,16 +78,7 @@ export async function PATCH(
       chapterId?: string | null;
       sortOrder?: number;
       notes?: string | null;
-    } = {};
-    if (body.completed !== undefined) {
-      data.completed = body.completed;
-      data.completedAt = body.completed ? new Date() : null;
-      if (body.completed) data.inProgress = false;
-    }
-    if (body.inProgress !== undefined) {
-      data.inProgress = body.inProgress;
-      if (body.inProgress) data.completed = false;
-    }
+    } = progressPatchData(body, new Date());
     if (body.favorite !== undefined) {
       data.favorite = body.favorite;
     }

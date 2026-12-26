@@ -61,7 +61,8 @@ interface BottomPlayerProps {
   externalMarkersBar?: boolean;
   onMarkerBarStateChange?: (state: MarkerBarState) => void;
   onTimeUpdate?: (time: number, isPlaying: boolean) => void;
-  onSeekReady?: (seekFn: (time: number) => void) => void;
+  /** The loaded recording's seek function: `andPlay` also starts it there (a tab-book row's 🔊). */
+  onSeekReady?: (seekFn: (time: number, andPlay?: boolean) => void) => void;
   compact?: boolean;
   onTrackTabs?: () => void;
   /** The track's tabs, for the ♫ button's badge and hover menu. */
@@ -387,7 +388,9 @@ function BottomPlayer({
     regionsRef.current = regions;
 
     ws.on("ready", () => {
-      if (!isMountedRef.current) return;
+      // A destroyed instance can still finish decoding (wavesurfer 7): the
+      // recording it loaded is no longer this player's.
+      if (!isMountedRef.current || wavesurferRef.current !== ws) return;
       setDuration(ws.getDuration());
       setIsLoading(false);
       isLoadingRef.current = false;
@@ -713,18 +716,27 @@ function BottomPlayer({
     }
   }, [currentTime, isPlaying, onTimeUpdate]);
 
-  // Expose seek function for external control (e.g., alphaTab click-to-seek)
+  // Expose seek function for external control (e.g., alphaTab click-to-seek).
+  // Once per finished load — not only when the duration changes — so the
+  // page knows which recording the function it holds belongs to.
   useEffect(() => {
-    if (onSeekReady && wavesurferRef.current && duration > 0) {
-      const seekFn = (time: number) => {
-        if (wavesurferRef.current && duration > 0) {
-          const normalizedPosition = Math.max(0, Math.min(1, time / duration));
-          wavesurferRef.current.seekTo(normalizedPosition);
+    if (onSeekReady && wavesurferRef.current && duration > 0 && !isLoading) {
+      const seekFn = (time: number, andPlay = false) => {
+        const ws = wavesurferRef.current;
+        if (!ws || duration <= 0) return;
+        // As a marker jump does: stop first, so a start never leaves a
+        // second audio instance playing.
+        if (andPlay) ws.stop();
+        const normalizedPosition = Math.max(0, Math.min(1, time / duration));
+        ws.seekTo(normalizedPosition);
+        if (andPlay) {
+          lastSeekPositionRef.current = time; // Guard against false stop triggers
+          ws.play();
         }
       };
       onSeekReady(seekFn);
     }
-  }, [onSeekReady, duration]);
+  }, [onSeekReady, duration, isLoading]);
 
   // Track scroll position and container width for marker labels
   // Uses WaveSurfer's internal scroll container for scroll position (since it handles zoomed waveform scrolling)

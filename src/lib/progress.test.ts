@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resetProgressData, PRESERVED_PROGRESS_FIELDS } from "./progress";
+import { resetProgressData, progressPatchData, PRESERVED_PROGRESS_FIELDS } from "./progress";
 
 describe("resetProgressData", () => {
   it("clears the completed / in-progress state", () => {
@@ -27,5 +27,35 @@ describe("resetProgressData", () => {
     const a = resetProgressData();
     const b = resetProgressData();
     expect(a).not.toBe(b);
+  });
+});
+
+describe("progressPatchData", () => {
+  const now = new Date("2026-12-26T10:00:00Z");
+
+  it("progressPatchData completing sets completedAt and clears inProgress", () => {
+    expect(progressPatchData({ completed: true }, now)).toEqual({
+      completed: true,
+      completedAt: now,
+      inProgress: false,
+    });
+  });
+
+  it("un-completing clears completedAt", () => {
+    expect(progressPatchData({ completed: false }, now)).toEqual({
+      completed: false,
+      completedAt: null,
+    });
+  });
+
+  it("marking in progress clears completed", () => {
+    expect(progressPatchData({ inProgress: true }, now)).toEqual({
+      inProgress: true,
+      completed: false,
+    });
+  });
+
+  it("an empty body writes nothing", () => {
+    expect(progressPatchData({}, now)).toEqual({});
   });
 });

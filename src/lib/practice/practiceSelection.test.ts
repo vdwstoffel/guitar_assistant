@@ -16,6 +16,11 @@ import {
   liveSpeedFor,
   panelControls,
   preferredVideoId,
+  tabSelection,
+  isTabBookRecording,
+  panelTabOwner,
+  pickedTabItem,
+  tabItemPracticeSelection,
 } from "./practiceSelection";
 
 const track = (id: string, over: Partial<Track> = {}) => ({ id, title: id, pdfPage: null, sourceVideoId: null, ...over }) as Track;
@@ -195,5 +200,74 @@ describe("withHomeTabOwner", () => {
     const tab = { owner, tabId: "a" };
     expect(withHomeTabOwner(tab, "other", link)).toBe(tab);
     expect(withHomeTabOwner(null, "t", link)).toBeNull();
+  });
+});
+
+describe("tabSelection", () => {
+  const tb = {
+    ...book,
+    tracks: [track("loose", { pdfPage: 12, tabs: [{ id: "t1", pdfPage: 30 }, { id: "t2", pdfPage: null }] as never })],
+    chapters: [{ id: "c1", tracks: [track("nopage", { tabs: [{ id: "t3" }] as never })], videos: [] } as unknown as Chapter],
+  } as Book;
+
+  it("falls back to the track's page, then to 1", () => {
+    expect(tabSelection(tb, "t1")?.pdfPage).toBe(30);
+    expect(tabSelection(tb, "t2")).toMatchObject({ pdfPage: 12, pdfPath: "books/bmg.pdf", owner: { id: "loose" } });
+    expect(tabSelection(tb, "t3")?.pdfPage).toBe(1);
+  });
+
+  it("is null for an unknown tab", () => {
+    expect(tabSelection(tb, "nope")).toBeNull();
+  });
+});
+
+describe("tab book items on Home's panel", () => {
+  const rec = track("rec", { bookId: "tb", pdfPage: 12, tabs: [{ id: "t1", pdfPage: 30 }, { id: "t2", pdfPage: null }] as never });
+  // A filename is what makes a tab owner a video (lib/tabOwner).
+  const tbVideo = video("v-tb", { bookId: "tb", filename: "v.mp4" } as never);
+  const tb = { ...book, id: "tb", practiseFromTabs: true, tracks: [rec], videos: [tbVideo], chapters: [] } as Book;
+  const off = { ...tb, practiseFromTabs: false } as Book;
+  const elsewhere = track("x", { bookId: "other" });
+  const loadedVideo = video("v-other");
+
+  it("a tab book's recording owns its exercises; a video, another book's track, or the switch off never does", () => {
+    expect(isTabBookRecording(tb, rec)).toBe(true);
+    expect(isTabBookRecording(tb, tbVideo)).toBe(false);
+    expect(isTabBookRecording(tb, elsewhere)).toBe(false);
+    expect(isTabBookRecording(off, rec)).toBe(false);
+    expect(isTabBookRecording(null, rec)).toBe(false);
+  });
+
+  it("opening an item loads nothing and leaves the book at the tab's page", () => {
+    expect(tabItemPracticeSelection(tabSelection(tb, "t1")!)).toEqual({
+      track: null, video: null, showVideo: false, pdfPath: "books/bmg.pdf", pdfPage: 30,
+    });
+  });
+
+  describe("panelTabOwner", () => {
+    it("follows the tab item opened last: its recording, though it isn't loaded", () => {
+      expect(panelTabOwner(tb, "t2", null)?.id).toBe("rec");
+      expect(panelTabOwner(tb, "t2", loadedVideo)?.id).toBe("rec");
+    });
+
+    it("else the exercise loaded", () => {
+      expect(panelTabOwner(tb, null, loadedVideo)).toBe(loadedVideo);
+      expect(panelTabOwner(tb, "gone", elsewhere)).toBe(elsewhere);
+      expect(panelTabOwner(off, "t1", elsewhere)).toBe(elsewhere);
+      expect(panelTabOwner(null, "t1", null)).toBeNull();
+    });
+  });
+
+  describe("pickedTabItem", () => {
+    it("a scored tab of a tab book's recording is an item: its page and row follow", () => {
+      expect(pickedTabItem(tb, rec, "t2")).toMatchObject({ owner: { id: "rec" }, tab: { id: "t2" }, pdfPage: 12 });
+    });
+
+    it("anything else is just a tab", () => {
+      expect(pickedTabItem(tb, rec, "a-gp-import")).toBeNull();
+      expect(pickedTabItem(off, rec, "t1")).toBeNull();
+      expect(pickedTabItem(tb, elsewhere, "t1")).toBeNull();
+      expect(pickedTabItem(null, rec, "t1")).toBeNull();
+    });
   });
 });

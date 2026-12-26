@@ -1,17 +1,21 @@
 import { describe, expect, it } from "vitest";
-import type { CursorBook, CursorRef, CursorTrack, CursorVideo } from "./bookCursor";
+import type { CursorBook, CursorRef, CursorTab, CursorTrack, CursorVideo } from "./bookCursor";
 import {
   advanceAfterCompletion,
   completeAndAdvance,
   ensureBookHasProgress,
   parseCursorRef,
   startItem,
+  switchBookToTabs,
   type BookCursorStore,
 } from "./bookCursorSync";
 
 type Over = { completed?: boolean; inProgress?: boolean };
 const t = (id: string, n: number, over: Over = {}): CursorTrack => ({
   id, title: id, trackNumber: n, completed: over.completed ?? false, inProgress: over.inProgress ?? false, completedAt: null,
+});
+const tab = (id: string, n: number, over: Over = {}): CursorTab => ({
+  id, name: id, sortOrder: n, completed: over.completed ?? false, inProgress: over.inProgress ?? false, completedAt: null,
 });
 const v = (id: string, n: number, over: Over & { extractedTrackId?: string } = {}): CursorVideo => ({
   id, title: id, filename: `${id}.mp4`, trackNumber: n, sortOrder: n,
@@ -31,10 +35,13 @@ function fakeStore(book: CursorBook, opts: { bookId?: string; inProgress?: boole
   const completed: CursorRef[] = [];
   const allTracks = () => [...book.tracks, ...book.chapters.flatMap((c) => c.tracks)];
   const allVideos = () => [...book.videos, ...book.chapters.flatMap((c) => c.videos)];
-  const find = (ref: CursorRef) => (ref.kind === "track" ? allTracks() : allVideos()).find((x) => x.id === ref.id);
-  const partners = (ref: CursorRef): (CursorTrack | CursorVideo)[] => {
+  const allTabs = () => allTracks().flatMap((x) => x.tabs ?? []);
+  const find = (ref: CursorRef): CursorTrack | CursorVideo | CursorTab | undefined =>
+    ref.kind === "tab" ? allTabs().find((x) => x.id === ref.id) : (ref.kind === "track" ? allTracks() : allVideos()).find((x) => x.id === ref.id);
+  const partners = (ref: CursorRef): (CursorTrack | CursorVideo | CursorTab)[] => {
     const self = find(ref);
     if (!self) return [];
+    if (ref.kind === "tab") return [self]; // a tab has no partner
     if (ref.kind === "track") return [self, ...allVideos().filter((x) => x.extractedTrackId === ref.id)];
     const video = self as CursorVideo;
     const track = video.extractedTrackId ? allTracks().find((x) => x.id === video.extractedTrackId) : undefined;
@@ -63,6 +70,10 @@ describe("parseCursorRef", () => {
   it("accepts a track or a video ref", () => {
     expect(parseCursorRef({ kind: "video", id: "x" })).toEqual({ kind: "video", id: "x" });
     expect(parseCursorRef({ kind: "track", id: "y", extra: 1 })).toEqual({ kind: "track", id: "y" });
+  });
+
+  it("accepts a tab ref", () => {
+    expect(parseCursorRef({ kind: "tab", id: "z" })).toEqual({ kind: "tab", id: "z" });
   });
 
   it("rejects anything else", () => {
@@ -158,5 +169,47 @@ describe("startItem", () => {
     const f = fakeStore({ chapters: [], tracks: [t("a", 1)], videos: [] });
     expect(await startItem(f.store, { kind: "video", id: "nope" })).toBe(false);
     expect(f.marked).toEqual([]);
+  });
+});
+
+describe("tab books", () => {
+  const tabBook = (tracks: CursorTrack[]): CursorBook => ({ chapters: [], tracks, videos: [], practiseFromTabs: true });
+  const withTabs = (tr: CursorTrack, tabs: CursorTab[]): CursorTrack => ({ ...tr, tabs });
+
+  it("completing a tab in a tab book marks the next tab", async () => {
+    const f = fakeStore(tabBook([withTabs(t("r", 1), [tab("x1", 1, { inProgress: true }), tab("x2", 2), tab("x3", 3)])]));
+    expect(await completeAndAdvance(f.store, { kind: "tab", id: "x1" })).toEqual([{ kind: "tab", id: "x2" }]);
+    expect(f.completed).toEqual([{ kind: "tab", id: "x1" }]);
+    expect(f.marked).toEqual([{ kind: "tab", id: "x2" }]);
+  });
+
+  it("completing a recording in a tab book marks nothing", async () => {
+    const f = fakeStore(tabBook([withTabs(t("r", 1, { inProgress: true }), [tab("x1", 1), tab("x2", 2)])]));
+    expect(await advanceAfterCompletion(f.store, { kind: "track", id: "r" })).toEqual([]);
+    expect(f.marked).toEqual([]);
+  });
+
+  it("switchBookToTabs marks the in-progress recording's first unfinished tab", async () => {
+    const f = fakeStore(tabBook([
+      withTabs(t("r1", 1, { completed: true }), [tab("a1", 1, { completed: true })]),
+      withTabs(t("r2", 2, { inProgress: true }), [tab("b1", 1, { completed: true }), tab("b2", 2), tab("b3", 3)]),
+    ]));
+    expect(await switchBookToTabs(f.store, "book1")).toEqual([{ kind: "tab", id: "b2" }]);
+    expect(f.marked).toEqual([{ kind: "tab", id: "b2" }]);
+  });
+
+  it("switchBookToTabs on a started book with nothing in progress marks its first unfinished tab", async () => {
+    const f = fakeStore(tabBook([
+      withTabs(t("r1", 1, { completed: true }), [tab("a1", 1, { completed: true })]),
+      withTabs(t("r2", 2), [tab("b1", 1), tab("b2", 2)]),
+    ]));
+    expect(await switchBookToTabs(f.store, "book1")).toEqual([{ kind: "tab", id: "b1" }]);
+  });
+
+  it("switchBookToTabs twice marks nothing the second time", async () => {
+    const f = fakeStore(tabBook([withTabs(t("r", 1, { inProgress: true }), [tab("x1", 1), tab("x2", 2)])]));
+    await switchBookToTabs(f.store, "book1");
+    expect(await switchBookToTabs(f.store, "book1")).toEqual([]);
+    expect(f.marked).toEqual([{ kind: "tab", id: "x1" }]);
   });
 });

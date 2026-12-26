@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { shapePracticeBook, type PracticeSourceBook, type PracticeSourceTrack, type PracticeSourceVideo } from "./practiceBooks";
+import {
+  shapePracticeBook,
+  type PracticeSourceBook,
+  type PracticeSourceTab,
+  type PracticeSourceTrack,
+  type PracticeSourceVideo,
+} from "./practiceBooks";
 
 type Over = Partial<Omit<PracticeSourceTrack, "id" | "trackNumber">>;
 const t = (id: string, n: number, over: Over = {}): PracticeSourceTrack => ({
@@ -10,9 +16,13 @@ const v = (id: string, n: number, over: Partial<Omit<PracticeSourceVideo, "id">>
   id, title: id, filename: `${id}.mp4`, trackNumber: n, sortOrder: n, completed: false, inProgress: false,
   completedAt: null, extractedTrackId: null, pdfPage: null, playbackSpeed: null, lastPlayedAt: null, tabs: [], gpTabs: [], ...over,
 });
+const tab = (id: string, n: number, over: Partial<Omit<PracticeSourceTab, "id" | "sortOrder">> = {}): PracticeSourceTab => ({
+  id, name: id, sortOrder: n, completed: false, inProgress: false, completedAt: null,
+  playbackSpeed: null, pdfPage: null, lastPlayedAt: null, ...over,
+});
 const src = (over: Partial<PracticeSourceBook> = {}): PracticeSourceBook => ({
   id: "b1", name: "Metal Rhythm Guitar Vol. 2", authorId: "a1", authorName: "Rob Thorpe",
-  coverPath: null, firstTrackPath: "Rob Thorpe/x/001.mp3", chapters: [], tracks: [], videos: [], ...over,
+  coverPath: null, firstTrackPath: "Rob Thorpe/x/001.mp3", chapters: [], tracks: [], videos: [], practiseFromTabs: false, ...over,
 });
 
 describe("shapePracticeBook", () => {
@@ -24,14 +34,14 @@ describe("shapePracticeBook", () => {
           title: "Babylon", inProgress: true, pdfPage: 64,
           lastPlayedAt: new Date("2026-12-20T10:00:00Z"),
           sourceVideoLastPlayedAt: new Date("2026-12-24T10:00:00Z"),
-          tabs: [{ id: "verse", name: "Verse", playbackSpeed: 80, sortOrder: 1 }, { id: "intro", name: "Intro", playbackSpeed: null, sortOrder: 0 }],
+          tabs: [tab("verse", 1, { name: "Verse", playbackSpeed: 80 }), tab("intro", 0, { name: "Intro" })],
           gpTabs: [{ id: "gp", title: "Full song", playbackSpeed: 70, createdAt: new Date("2026-12-01") }],
         }),
       ],
     }));
     expect(card.now).toEqual({
       kind: "track", id: "babylon", title: "Babylon", pdfPage: 64, speed: 100,
-      lastPracticed: "2026-12-24T10:00:00.000Z",
+      lastPracticed: "2026-12-24T10:00:00.000Z", trackId: null,
       tabs: [
         { id: "intro", name: "Intro", speed: 100, kind: "alphatex" },
         { id: "verse", name: "Verse", speed: 80, kind: "alphatex" },
@@ -97,5 +107,41 @@ describe("shapePracticeBook", () => {
       tracks: [t("loose", 1, { inProgress: true })],
     }));
     expect(card.now?.id).toBe("in-chapter");
+  });
+
+  describe("a tab book", () => {
+    const book = () => src({
+      practiseFromTabs: true,
+      tracks: [
+        t("babylon", 1, { pdfPage: 64, tabs: [tab("intro", 0, { name: "Intro", completed: true }), tab("verse", 1, { name: "Verse" })] }),
+        t("demons", 2, { tabs: [tab("main", 0, { name: "Main riff" })] }),
+      ],
+    });
+
+    it("has as Now its first in-progress tab, with the tab's page, speed and recording", () => {
+      const b = book();
+      b.tracks[0].tabs = [
+        tab("intro", 0, { name: "Intro", completed: true }),
+        tab("verse", 1, {
+          name: "Verse", inProgress: true, pdfPage: 66, playbackSpeed: 80, lastPlayedAt: new Date("2026-12-25T10:00:00Z"),
+        }),
+      ];
+      const card = shapePracticeBook(b);
+      expect(card.now).toEqual({
+        kind: "tab", id: "verse", title: "Verse", pdfPage: 66, speed: 80, tabs: [],
+        lastPracticed: "2026-12-25T10:00:00.000Z", trackId: "babylon",
+      });
+      expect(card.revise).toMatchObject({ kind: "tab", id: "intro", trackId: "babylon" });
+    });
+
+    it("gives a tab without a page its recording's page", () => {
+      const b = book();
+      b.tracks[0].tabs = [tab("verse", 0, { name: "Verse", inProgress: true })];
+      expect(shapePracticeBook(b).now).toMatchObject({ pdfPage: 64, speed: 100, lastPracticed: null });
+    });
+
+    it("counts tabs, not recordings", () => {
+      expect(shapePracticeBook(book())).toMatchObject({ completedCount: 1, totalCount: 3 });
+    });
   });
 });

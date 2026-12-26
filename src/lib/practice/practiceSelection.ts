@@ -1,7 +1,7 @@
 import type { CursorRef } from "@/lib/bookCursor";
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
-import type { Book, BookVideo, Track } from "@/types";
-import type { TabOwner } from "@/lib/tabOwner";
+import type { Book, BookVideo, Track, TrackTab } from "@/types";
+import { isVideoOwner, type TabOwner } from "@/lib/tabOwner";
 
 /**
  * What the practice frame shows once an exercise is picked on Home: the
@@ -34,6 +34,48 @@ export function homeSelection(book: Book, ref: CursorRef): PracticeSelection | n
   const video = findVideoInBook(book, ref.id);
   if (!video) return null;
   return { track: null, video, showVideo: true, pdfPath: book.pdfPath, pdfPage: video.pdfPage ?? 1 };
+}
+
+/** A tab book's exercise on screen: its tab, owned by a recording, with the book at its page. */
+export interface TabSelection {
+  owner: Track;
+  tab: TrackTab;
+  pdfPath: string | null;
+  pdfPage: number;
+}
+
+/** A tab of a tab book: its owning track, and the book open at the tab's page (else the track's, else 1). */
+export function tabSelection(book: Book, tabId: string): TabSelection | null {
+  for (const owner of [...book.tracks, ...(book.chapters?.flatMap((ch) => ch.tracks) ?? [])]) {
+    const tab = (owner.tabs ?? []).find((t) => t.id === tabId);
+    if (tab) return { owner, tab, pdfPath: book.pdfPath, pdfPage: tab.pdfPage ?? owner.pdfPage ?? 1 };
+  }
+  return null;
+}
+
+/** A recording of a tab book: its scored tabs are the book's exercises. A lesson video's tabs never are. */
+export function isTabBookRecording(book: Book | null, owner: TabOwner): boolean {
+  return !!book?.practiseFromTabs && !isVideoOwner(owner) && owner.bookId === book.id;
+}
+
+/** Home opening a tab book's exercise: like any pick it replaces what was loaded — nothing plays, the book is at the tab's page. */
+export function tabItemPracticeSelection(item: TabSelection): PracticeSelection {
+  return { track: null, video: null, showVideo: false, pdfPath: item.pdfPath, pdfPage: item.pdfPage };
+}
+
+/**
+ * Whose tabs Home's switch bar offers (Tab, the picker), and so whether the
+ * bar shows at all: the tab book's exercise opened last — its recording,
+ * which it never loads — else the exercise loaded.
+ */
+export function panelTabOwner(book: Book | null, activeTabItemId: string | null, loaded: TabOwner | null): TabOwner | null {
+  if (!book?.practiseFromTabs || !activeTabItemId) return loaded;
+  return tabSelection(book, activeTabItemId)?.owner ?? loaded;
+}
+
+/** A tab picked for an exercise: a tab book's item when it is one (the page and the row follow it), else null — just that tab. */
+export function pickedTabItem(book: Book | null, owner: TabOwner, tabId: string): TabSelection | null {
+  return book && isTabBookRecording(book, owner) ? tabSelection(book, tabId) : null;
 }
 
 /** The video the panel's "Video" should favour: the one on screen, else the one a track's audio came from. */

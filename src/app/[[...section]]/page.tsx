@@ -27,8 +27,17 @@ import {
   liveSpeedFor,
   panelControls,
   preferredVideoId,
+  tabSelection,
+  isTabBookRecording,
+  panelTabOwner,
+  pickedTabItem,
+  tabItemPracticeSelection,
   type PracticeSelection,
+  type TabSelection,
 } from "@/lib/practice/practiceSelection";
+import type { TabBookRow } from "@/lib/tabBook";
+import { PRACTICE_PLAYED_EVENT } from "@/lib/metrics/playedEvent";
+import { listen, NO_SEEK, pageFor, seekReady, trackChanged, type SeekState } from "@/lib/practice/pendingSeek";
 import { createHomeSelector } from "@/lib/practice/homeSelector";
 import { runHomeAction } from "@/lib/practice/homeActions";
 import type { CursorRef } from "@/lib/bookCursor";
@@ -284,6 +293,9 @@ export default function Home() {
   // straight into that tab and closes with it. (Home shows tabs in its
   // practice panel instead — see homeTab.)
   const [tabsInitialId, setTabsInitialId] = useState<string | null>(null);
+  // A tab book's exercise opened last (its tab): its row is highlighted, as
+  // the playing recording's is. Opening one never loads the recording.
+  const [activeTabItemId, setActiveTabItemId] = useState<string | null>(null);
   // Both kinds, because the ♫ badge is the only thing on screen saying an
   // exercise has tabs at all, and an import alone used to leave it at 0.
   const currentTabRows = useMemo(
@@ -437,7 +449,11 @@ export default function Home() {
   // Audio time state (used for page sync)
   const [currentAudioTime, setCurrentAudioTime] = useState(0);
   const [audioIsPlaying, setAudioIsPlaying] = useState(false);
-  const seekFnRef = useRef<((time: number) => void) | null>(null);
+  const seekFnRef = useRef<((time: number, andPlay?: boolean) => void) | null>(null);
+  // A tab-book row's 🔊 (lib/practice/pendingSeek): whose seek function
+  // seekFnRef holds, and a play from the marker waiting for its recording
+  // to load.
+  const seekStateRef = useRef<SeekState>(NO_SEEK);
   const lastAutoFlipPage = useRef<number | null>(null);
 
   // Page-flip dialog state (editFlipId is set when editing an existing flip)
@@ -820,9 +836,11 @@ export default function Home() {
               setCurrentTrack(track);
               setCurrentAuthorId(foundAuthor!.id);
               setCurrentBookId(bookId);
-              if (track.pdfPage) {
-                lastAutoFlipPage.current = track.pdfPage;
-                setPdfPage(track.pdfPage);
+              // A tab-book row's 🔊 keeps the book at that exercise's page.
+              const page = pageFor(seekStateRef.current, track.id, track.pdfPage);
+              if (page) {
+                lastAutoFlipPage.current = page;
+                setPdfPage(page);
               }
             }
           }
@@ -1039,6 +1057,7 @@ export default function Home() {
   const applyPracticeSelection = useCallback((selection: PracticeSelection, book: Book | null) => {
     // Another exercise (or none) goes back to its book or video.
     setHomeTab(null);
+    setActiveTabItemId(null);
     setSelectedBookDetail(book);
     setCurrentTrack(selection.track);
     setCurrentAuthorId(selection.track && book ? book.authorId : null);
@@ -1052,12 +1071,16 @@ export default function Home() {
   }, []);
 
   // Picks and ✕ on Home (lib/practice/homeSelector): only the newest lands,
-  // and a row whose exercise is gone refreshes the list.
+  // and a row whose exercise is gone refreshes the list. A tab book's rows
+  // are tabs; they open through openHomeTabItem (below — it needs
+  // openTabsFor), reached through a ref since the selector is built once.
+  const openHomeTabItemRef = useRef<(selection: TabSelection, book: Book) => void>(() => {});
   const homeSelector = useMemo(
     () =>
       createHomeSelector({
         fetchBook: fetchBookForHome,
         apply: applyPracticeSelection,
+        applyTab: (selection, book) => openHomeTabItemRef.current(selection, book),
         onMissing: () => setHomeRefreshToken((n) => n + 1),
         onError: (error) => console.error("Failed to load the exercise:", error),
       }),
@@ -1094,13 +1117,16 @@ export default function Home() {
   const handleHomeStart = (bookId: string, ref: CursorRef) =>
     runHomeAction(postHomeAction("/api/practice/start", ref), () => refreshHomeBook(bookId));
 
+  // A tab book's row is selected while its tab is the one opened last; the
+  // recording it belongs to is never loaded by it.
   const homeIsSelected = useCallback(
-    (ref: CursorRef) => isSelectedRef(currentTrack, selectedVideo, ref),
-    [currentTrack, selectedVideo],
+    (ref: CursorRef) => (ref.kind === "tab" ? activeTabItemId === ref.id : isSelectedRef(currentTrack, selectedVideo, ref)),
+    [currentTrack, selectedVideo, activeTabItemId],
   );
-  // The loaded exercise's row follows the player's speed as it changes.
+  // The loaded exercise's row follows the player's speed as it changes. A
+  // tab's speed is its own, not the player's.
   const homeLiveSpeed = useCallback(
-    (ref: CursorRef) => liveSpeedFor(currentTrack, selectedVideo, ref),
+    (ref: CursorRef) => (ref.kind === "tab" ? null : liveSpeedFor(currentTrack, selectedVideo, ref)),
     [currentTrack, selectedVideo],
   );
 
@@ -1118,7 +1144,7 @@ export default function Home() {
    * tab. Elsewhere — Lessons, or Home on a screen too narrow for the panel —
    * they open in the docked window as they always have.
    */
-  const openTabsFor = (owner: TabOwner, request: HomeTabRequest) => {
+  const showTabsFor = (owner: TabOwner, request: HomeTabRequest) => {
     const panelOnScreen = typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches;
     if (tabsOpenInPanel(activeSection, panelOnScreen)) {
       const tabId = resolveHomeTab(tabRowsFor(owner), homeLastTabRef.current.get(owner.id) ?? null, request);
@@ -1129,6 +1155,41 @@ export default function Home() {
     setTabsInitialId(request.kind === "tab" ? request.id : null);
     setTabsOwner(owner);
   };
+
+  // A recording of the tab book on screen: its tabs are that book's exercises
+  // (click on, plays counted). A lesson video's tabs never are.
+  const isTabBookOwner = (owner: TabOwner) => isTabBookRecording(selectedBookDetail, owner);
+
+  /** Any tabs but a tab book's exercises (the player's ♫, a video's, a chip's): no tab book row stays selected. */
+  const openTabsFor = (owner: TabOwner, request: HomeTabRequest) => {
+    if (!isTabBookOwner(owner)) setActiveTabItemId(null);
+    showTabsFor(owner, request);
+  };
+
+  /**
+   * A tab book's exercise: its tab opens (click on) with the book at its
+   * page, and its row is selected. In Lessons a loaded recording stays
+   * loaded — the exercise's own is reference, one 🔊 away.
+   */
+  const showTabItem = (selection: TabSelection) => {
+    setPdfPath(selection.pdfPath);
+    lastAutoFlipPage.current = selection.pdfPage;
+    setPdfPage(selection.pdfPage);
+    setActiveTabItemId(selection.tab.id);
+    showTabsFor(selection.owner, { kind: "tab", id: selection.tab.id });
+  };
+
+  /**
+   * Home: a tab book's row, its book just fetched. Like any pick on Home it
+   * replaces what was loaded (the player folds away) and its book becomes
+   * the one on screen — the panel's tab counts as an exercise only when its
+   * book is (isTabBookOwner), and the switch bar follows the item.
+   */
+  const openHomeTabItem = (selection: TabSelection, book: Book) => {
+    applyPracticeSelection(tabItemPracticeSelection(selection), book);
+    showTabItem(selection);
+  };
+  openHomeTabItemRef.current = openHomeTabItem;
 
   /** A tab chip on Home's list: its exercise need not be the loaded one. */
   const openHomeTabs = async (bookId: string, ref: CursorRef, initialTabId: string | null) => {
@@ -1996,6 +2057,22 @@ export default function Home() {
     }
   };
 
+  const handleBookPractiseFromTabs = async (bookId: string, practiseFromTabs: boolean) => {
+    const response = await fetch(`/api/books/${bookId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ practiseFromTabs }),
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to switch Practise from tabs");
+    }
+
+    // Switching on may mark tabs in progress (the book's place carried over).
+    if (selectedBookDetail?.id === bookId) await fetchBookDetail(bookId);
+    fetchLibrary();
+  };
+
   const handleTrackComplete = async (trackId: string, completed: boolean) => {
     const response = await fetch(`/api/tracks/${trackId}`, {
       method: "PATCH",
@@ -2114,6 +2191,80 @@ export default function Home() {
     );
     updateTrackInBookDetail(trackId, t => ({ ...t, pdfPage: page }));
   };
+
+  // ── Tab books (Book.practiseFromTabs) ──────────────────────────────
+  // The book's exercises are its recordings' tabs. Opening one shows the tab
+  // (click on) with the book at its page; the recording stays unloaded — it
+  // is reference, one 🔊 away.
+
+  const handleTabItemOpen = (row: TabBookRow) => {
+    if (!selectedBookDetail) return;
+    const selection = tabSelection(selectedBookDetail, row.tab.id);
+    if (selection) showTabItem(selection);
+  };
+
+  // 🔊: the recording plays from the exercise's marker, with the book
+  // staying at the exercise's page rather than the recording's. An open tab
+  // stays open; the keyboard goes to the recording (lib/playerFocus), as a
+  // click into it would.
+  const handleTabItemListen = (row: TabBookRow) => {
+    if (!row.marker) return;
+    handleTrackSelect(row.track);
+    if (row.page !== null) {
+      lastAutoFlipPage.current = row.page;
+      setPdfPage(row.page);
+    }
+    focusPlayer("audio");
+    // Set before the track-change effect runs, which keeps it (and the page
+    // it carries) for this recording.
+    const { state, seek } = listen(seekStateRef.current, { trackId: row.track.id, time: row.marker.timestamp, page: row.page });
+    seekStateRef.current = state;
+    if (seek) seekFnRef.current?.(seek.time, seek.play);
+  };
+
+  const patchTabItem = async (
+    row: TabBookRow,
+    patch: { name?: string; pdfPage?: number | null; chapterId?: string | null; completed?: boolean; inProgress?: boolean }
+  ) => {
+    const response = await fetch(`/api/tracks/${row.track.id}/tabs/${row.tab.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (!response.ok) {
+      throw new Error("Failed to update the exercise");
+    }
+    // Refetch: completing one may mark the next in progress on the server.
+    if (selectedBookDetail) await fetchBookDetail(selectedBookDetail.id);
+  };
+
+  const handleTabItemProgress = (row: TabBookRow, patch: { completed?: boolean; inProgress?: boolean }) =>
+    patchTabItem(row, patch);
+
+  const handleTabItemAssignPage = (row: TabBookRow, page: number) => patchTabItem(row, { pdfPage: page });
+
+  const handleTabItemSave = (row: TabBookRow, name: string, pdfPage: number | null, chapterId: string | null) =>
+    patchTabItem(row, { name, pdfPage, chapterId });
+
+  // Drag onto a chapter, or "Move to…": the tab lists under that chapter.
+  const handleTabItemMoveToChapter = async (row: TabBookRow, chapterId: string | null) => {
+    try {
+      await patchTabItem(row, { chapterId });
+    } catch (error) {
+      console.error("Failed to move the exercise:", error);
+      alert("Failed to move the exercise to that chapter");
+    }
+  };
+
+  // A tab book's rows grey out once played today, as Home's do: refetch the
+  // book when a play is recorded (playing a tab in it counts).
+  const tabBookInLessons = activeSection === 'lessons' && selectedBookDetail?.practiseFromTabs ? selectedBookDetail.id : null;
+  useEffect(() => {
+    if (!tabBookInLessons) return;
+    const onPlayed = () => fetchBookDetail(tabBookInLessons);
+    window.addEventListener(PRACTICE_PLAYED_EVENT, onPlayed);
+    return () => window.removeEventListener(PRACTICE_PLAYED_EVENT, onPlayed);
+  }, [tabBookInLessons, fetchBookDetail]);
 
   // PDF handlers
   const handlePdfUpload = async (bookId: string, file: File) => {
@@ -2582,8 +2733,13 @@ export default function Home() {
     setAudioIsPlaying(playing);
   }, []);
 
-  const stableOnSeekReady = useCallback((seekFn: (time: number) => void) => {
+  // BottomPlayer reports a seek function each time a recording finishes
+  // loading; a 🔊 waiting for that recording plays it from the marker now.
+  const stableOnSeekReady = useCallback((seekFn: (time: number, andPlay?: boolean) => void) => {
     seekFnRef.current = seekFn;
+    const { state, seek } = seekReady(seekStateRef.current, currentTrackRef.current?.id ?? null);
+    seekStateRef.current = state;
+    if (seek) seekFn(seek.time, seek.play);
   }, []);
 
   // Reset page flip tracking when track/jamtrack/activePdf changes
@@ -2592,10 +2748,14 @@ export default function Home() {
     if (currentTrack?.id !== prevTrackIdRef.current) {
       lastAutoFlipPage.current = null;
       prevTrackIdRef.current = currentTrack?.id ?? null;
-      // Immediately navigate to track's initial pdfPage on selection
-      if (currentTrack?.pdfPage) {
-        setPdfPage(currentTrack.pdfPage);
-        lastAutoFlipPage.current = currentTrack.pdfPage;
+      // A 🔊 waiting for another recording is dropped (lib/practice/pendingSeek).
+      seekStateRef.current = trackChanged(seekStateRef.current, currentTrack?.id ?? null);
+      // Immediately navigate to track's initial pdfPage on selection — or,
+      // after a tab-book row's 🔊, to that exercise's page.
+      const page = currentTrack ? pageFor(seekStateRef.current, currentTrack.id, currentTrack.pdfPage) : null;
+      if (page) {
+        setPdfPage(page);
+        lastAutoFlipPage.current = page;
       }
     }
   }, [currentTrack?.id, currentTrack?.pdfPage]);
@@ -2659,8 +2819,9 @@ export default function Home() {
   // Whether the book / video panel is on screen: Lessons shows it once a
   // book is open, Home always does.
   const practicePanelShown = activeSection === 'home' || !!selectedBookId;
-  // The exercise loaded on Home, whose tabs the panel's ♫ Tab opens.
-  const homeOwner: TabOwner | null = currentTrack ?? selectedVideo;
+  // The exercise on Home whose tabs the panel's ♫ Tab and picker open: a tab
+  // book's item opened last (its recording, never loaded), else the one loaded.
+  const homeOwner: TabOwner | null = panelTabOwner(selectedBookDetail, activeTabItemId, currentTrack ?? selectedVideo);
   const panelSwitch = panelControls(activeSection, !!homeOwner, showBookVideoSwitch);
   const playerDock = (
     <PlayerDock open={!!practiceItem}>
@@ -2786,6 +2947,7 @@ export default function Home() {
     <TrackTabsModal
       key={homeTab.owner.id}
       {...tabViewProps(homeTab.owner, refreshHomeAfterSave)}
+      tabBook={isTabBookOwner(homeTab.owner)}
       inline
       initialPracticeId={homeTab.tabId}
       onClose={() => {
@@ -2795,8 +2957,8 @@ export default function Home() {
       }}
     />
   ) : null;
-  // The loaded exercise's tabs, for the panel's Tab picker.
-  const homeTabOptions = (currentTrack ? currentTabRows : currentVideoTabRows).map((r) => ({ id: r.id, name: r.name }));
+  // That exercise's tabs, for the panel's Tab picker.
+  const homeTabOptions = (homeOwner ? tabRowsFor(homeOwner) : []).map((r) => ({ id: r.id, name: r.name }));
 
   const practicePanel = (
     <PracticePanel
@@ -2813,6 +2975,8 @@ export default function Home() {
           }}
           onVideo={(video) => {
             setHomeTab(null);
+            // On Home the video is now the exercise: a tab book's item is put away.
+            if (activeSection === 'home') setActiveTabItemId(null);
             if (video.id !== selectedVideo?.id) handleVideoSelect(video);
             setShowVideo(true);
           }}
@@ -2821,7 +2985,11 @@ export default function Home() {
           tabOptions={panelSwitch.showTabs ? homeTabOptions : []}
           activeTabId={homeTab?.tabId ?? null}
           onPickTab={(id) => {
-            if (homeOwner) openTabsFor(homeOwner, { kind: "tab", id });
+            if (!homeOwner) return;
+            // A tab book's item: the page and the selected row follow it.
+            const item = pickedTabItem(selectedBookDetail, homeOwner, id);
+            if (item) showTabItem(item);
+            else openTabsFor(homeOwner, { kind: "tab", id });
           }}
           onClose={panelSwitch.showClose ? handleHomeClose : undefined}
         />
@@ -2918,6 +3086,14 @@ export default function Home() {
                   extractingVideoId={extractingVideoId}
                   videoTabRows={videoTabRows}
                   onVideoTabs={handleVideoTabs}
+                  onBookPractiseFromTabs={handleBookPractiseFromTabs}
+                  activeTabItemId={activeTabItemId}
+                  onTabItemOpen={handleTabItemOpen}
+                  onTabItemListen={handleTabItemListen}
+                  onTabItemProgress={handleTabItemProgress}
+                  onTabItemAssignPage={handleTabItemAssignPage}
+                  onTabItemSave={handleTabItemSave}
+                  onTabItemMoveToChapter={handleTabItemMoveToChapter}
                 />
               ) : (
                 <BookGrid
@@ -3252,6 +3428,7 @@ export default function Home() {
           // pick from another exercise's ♫ menu must mount a fresh dialog.
           key={tabsOwner.id}
           {...tabViewProps(tabsOwner)}
+          tabBook={isTabBookOwner(tabsOwner)}
           onClose={() => {
             setTabsOwner(null);
             setTabsInitialId(null);

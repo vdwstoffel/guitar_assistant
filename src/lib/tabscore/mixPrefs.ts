@@ -110,7 +110,50 @@ function saveMix(mix: MixPrefs): void {
  * React re-renders without end, which is what `cached` is for.
  */
 let cached: MixPrefs | null = null;
+let cachedExercise: MixPrefs | null = null;
 const listeners = new Set<() => void>();
+
+/**
+ * Which tab player is asking. Songs keep the click off by default, which
+ * suits a long take; an exercise from a book is played slowly against the
+ * click, so there it starts on, with the count-in. Everything else (volume,
+ * click level, preview, breather) is shared between the two scopes.
+ */
+export type MixScope = "song" | "exercise";
+
+const EXERCISE_KEY = "exerciseTabMix";
+
+/** What differs per scope: whether the click and the count-in are on. */
+interface ExerciseFlags {
+  metronomeOn: boolean;
+  countIn: boolean;
+}
+
+const DEFAULT_EXERCISE_FLAGS: ExerciseFlags = { metronomeOn: true, countIn: true };
+
+export const DEFAULT_EXERCISE_MIX: MixPrefs = { ...DEFAULT_MIX, ...DEFAULT_EXERCISE_FLAGS };
+
+function loadExerciseFlags(): ExerciseFlags {
+  try {
+    const raw = localStorage.getItem(EXERCISE_KEY);
+    if (!raw) return DEFAULT_EXERCISE_FLAGS;
+    const p: unknown = JSON.parse(raw);
+    if (typeof p !== "object" || p === null) return DEFAULT_EXERCISE_FLAGS;
+    const f = p as Partial<Record<keyof ExerciseFlags, unknown>>;
+    // Absent means the default (on); only a stored false is a choice.
+    return { metronomeOn: f.metronomeOn !== false, countIn: f.countIn !== false };
+  } catch {
+    return DEFAULT_EXERCISE_FLAGS;
+  }
+}
+
+function saveExerciseFlags(flags: ExerciseFlags): void {
+  try {
+    localStorage.setItem(EXERCISE_KEY, JSON.stringify(flags));
+  } catch {
+    /* the choice just will not survive a reload */
+  }
+}
 
 export function subscribeMix(listener: () => void): () => void {
   listeners.add(listener);
@@ -119,19 +162,36 @@ export function subscribeMix(listener: () => void): () => void {
   };
 }
 
-export function getMix(): MixPrefs {
+export function getMix(scope: MixScope = "song"): MixPrefs {
   if (cached === null) cached = loadMix();
-  return cached;
+  if (scope === "song") return cached;
+  if (cachedExercise === null) cachedExercise = { ...cached, ...loadExerciseFlags() };
+  return cachedExercise;
 }
 
 /** The first render happens on the server, where nothing is stored yet. */
-export function getServerMix(): MixPrefs {
-  return DEFAULT_MIX;
+export function getServerMix(scope: MixScope = "song"): MixPrefs {
+  return scope === "exercise" ? DEFAULT_EXERCISE_MIX : DEFAULT_MIX;
 }
 
-export function setMix(next: MixPrefs): void {
-  cached = next;
-  saveMix(next);
+/** Fixed-arity forms for `useSyncExternalStore`, which needs one stable function per scope. */
+export const getExerciseMix = (): MixPrefs => getMix("exercise");
+export const getServerExerciseMix = (): MixPrefs => getServerMix("exercise");
+
+export function setMix(next: MixPrefs, scope: MixScope = "song"): void {
+  if (scope === "song") {
+    cached = next;
+    saveMix(next);
+    // Rebuilt on next read from the new shared fields and the stored flags.
+    cachedExercise = null;
+  } else {
+    const song = getMix("song");
+    // The song's own click and count-in stay as they were.
+    cached = { ...song, volume: next.volume, metronome: next.metronome, previewNotes: next.previewNotes, breather: next.breather };
+    saveMix(cached);
+    saveExerciseFlags({ metronomeOn: next.metronomeOn, countIn: next.countIn });
+    cachedExercise = next;
+  }
   for (const listener of listeners) listener();
 }
 

@@ -8,7 +8,7 @@ import { prismaBookCursorStore } from "@/lib/bookCursorPrisma";
 export async function POST(request: NextRequest) {
   try {
     const ref = parseCursorRef(await request.json().catch(() => null));
-    if (!ref) return NextResponse.json({ error: "Expected { kind: 'track' | 'video', id }" }, { status: 400 });
+    if (!ref) return NextResponse.json({ error: "Expected { kind: 'track' | 'video' | 'tab', id }" }, { status: 400 });
 
     const advanced = await prisma.$transaction((tx) => completeAndAdvance(prismaBookCursorStore(tx), ref));
     if (advanced === null) return NextResponse.json({ error: "Not found" }, { status: 404 });

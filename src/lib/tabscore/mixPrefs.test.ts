@@ -243,3 +243,48 @@ describe("the breather", () => {
     });
   });
 });
+
+describe("the exercise scope", () => {
+  it("the exercise scope defaults to click and count-in on", async () => {
+    installStorage();
+    const m = await freshModule();
+    expect(m.getMix("exercise").metronomeOn).toBe(true);
+    expect(m.getMix("exercise").countIn).toBe(true);
+    expect(m.getMix("song").metronomeOn).toBe(false);
+  });
+
+  it("turning the click off for exercises leaves songs alone", async () => {
+    const data = installStorage();
+    const m = await freshModule();
+    m.setMix({ ...m.getMix("exercise"), metronomeOn: false, countIn: false }, "exercise");
+    expect(m.getMix("exercise").metronomeOn).toBe(false);
+    expect(m.getMix("song").metronomeOn).toBe(false);
+    expect(m.getMix("song").countIn).toBe(true);
+    expect(JSON.parse(data.get("exerciseTabMix")!)).toEqual({ metronomeOn: false, countIn: false });
+    // and survives a reload
+    const again = await freshModule();
+    expect(again.getMix("exercise").metronomeOn).toBe(false);
+    expect(again.getMix("exercise").countIn).toBe(false);
+  });
+
+  it("volume set in the exercise scope is shared with songs", async () => {
+    installStorage();
+    const m = await freshModule();
+    m.setMix({ ...m.getMix("exercise"), volume: 0.3 }, "exercise");
+    expect(m.getMix("song").volume).toBe(0.3);
+    m.setMix({ ...m.getMix("song"), volume: 0.6 });
+    expect(m.getMix("exercise").volume).toBe(0.6);
+    expect(m.getMix("exercise").metronomeOn).toBe(true);
+  });
+
+  it("getMix returns the same object until a write, per scope", async () => {
+    installStorage();
+    const m = await freshModule();
+    expect(m.getMix("exercise")).toBe(m.getMix("exercise"));
+    expect(m.getMix()).toBe(m.getMix("song"));
+    const before = m.getMix("exercise");
+    m.setMix({ ...m.getMix("song"), volume: 0.5 });
+    expect(m.getMix("exercise")).not.toBe(before);
+    expect(m.getMix("exercise")).toBe(m.getMix("exercise"));
+  });
+});

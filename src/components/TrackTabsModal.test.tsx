@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Track } from "@/types";
 
-vi.mock("./tabs/TabEditor", () => ({ default: () => <div>the tab editor</div> }));
+const editorProps = vi.hoisted(() => ({ last: null as Record<string, unknown> | null }));
+vi.mock("./tabs/TabEditor", () => ({
+  default: (p: Record<string, unknown>) => {
+    editorProps.last = p;
+    return <div>the tab editor</div>;
+  },
+}));
 vi.mock("./gp/GpSongPlayer", () => ({ default: () => <div>the gp player</div> }));
 
 import TrackTabsModal from "./TrackTabsModal";
@@ -49,5 +55,19 @@ describe("TrackTabsModal docked (Lessons)", () => {
     const { container } = render(<TrackTabsModal {...props({ initialPracticeId: "t1" })} />);
     expect(screen.getByRole("button", { name: /Dock left/ })).toBeTruthy();
     expect(container.querySelector(".fixed")).not.toBeNull();
+  });
+});
+
+describe("TrackTabsModal tab books", () => {
+  it("in a tab book the tab editor gets the exercise mix scope", () => {
+    render(<TrackTabsModal {...props({ inline: true, initialPracticeId: "t1", tabBook: true })} />);
+    expect(editorProps.last?.mixScope).toBe("exercise");
+    expect(typeof editorProps.last?.onPlayingChange).toBe("function");
+  });
+
+  it("outside a tab book it gets the song scope", () => {
+    render(<TrackTabsModal {...props({ inline: true, initialPracticeId: "t1" })} />);
+    expect(editorProps.last?.mixScope).toBe("song");
+    expect(editorProps.last?.onPlayingChange).toBeUndefined();
   });
 });

@@ -5,6 +5,7 @@ import type { TrackTab, GpSong } from "@/types";
 import { isVideoOwner, tabOwnerTempo, tabOwnerTitle, type TabOwner } from "@/lib/tabOwner";
 import { trackTabRows, type TrackTabRow } from "@/lib/gp/trackTabRows";
 import TabEditor from "./tabs/TabEditor";
+import { useTabPlayTracker } from "@/hooks/useTabPlayTracker";
 import GpSongPlayer from "./gp/GpSongPlayer";
 import { emptyTabTex } from "@/lib/tabscore/emptyTab";
 import TabSpeedPill from "./TabSpeedPill";
@@ -17,6 +18,11 @@ import { linkedTrackSpeed } from "@/lib/speedLink";
 // then written in via the canvas tab editor this modal opens on Practice.
 
 interface TrackTabsModalProps {
+  /**
+   * The owner sits in a tab book: its scored tab plays with the click and
+   * count-in on, and playing it counts as practised.
+   */
+  tabBook?: boolean;
   /** The exercise whose tabs these are: a lesson audio track or a lesson video. */
   owner: TabOwner;
   /** The Guitar Pro files imported onto this exercise. */
@@ -121,6 +127,7 @@ export default function TrackTabsModal({
   dockStorageKey = DOCK_KEY,
   defaultDock = "left",
   inline = false,
+  tabBook = false,
 }: TrackTabsModalProps) {
   const [tabs, setTabs] = useState<TrackTab[]>(owner.tabs ?? []);
   const ownerTitle = tabOwnerTitle(owner);
@@ -170,6 +177,10 @@ export default function TrackTabsModal({
   const practiceRow = useMemo<TrackTabRow | null>(
     () => rows.find((r) => r.id === practiceId) ?? null,
     [rows, practiceId],
+  );
+  // Counts the open scored tab as played (tab books only: null tracks nothing).
+  const onTabPlayingChange = useTabPlayTracker(
+    tabBook && practiceRow?.kind === "alphatex" ? practiceRow.id : null,
   );
   // Read on mount rather than in the initialiser: this component renders on
   // the server too, where localStorage does not exist.
@@ -549,6 +560,8 @@ export default function TrackTabsModal({
                   // Practice first: the source pane is one click away.
                   initialShowSource={false}
                   onSave={(patch) => handleSaveFromPlayer(practiceRow.id, patch)}
+                  mixScope={tabBook ? "exercise" : "song"}
+                  onPlayingChange={tabBook ? onTabPlayingChange : undefined}
                 />
               ) : (
                 <GpSongPlayer

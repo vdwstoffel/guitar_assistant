@@ -5,7 +5,12 @@ import { shapePracticeBook } from "@/lib/practiceBooks";
 
 // Enough to order a book's items, label Now and Revise, and list their tabs;
 // the full track or video loads when Home selects it.
-const TABS = { select: { id: true, name: true, playbackSpeed: true, sortOrder: true } } as const;
+const TABS = {
+  select: {
+    id: true, name: true, playbackSpeed: true, sortOrder: true,
+    pdfPage: true, completed: true, inProgress: true, completedAt: true, lastPlayedAt: true, chapterId: true,
+  },
+} as const;
 const GP_TABS = { select: { id: true, title: true, playbackSpeed: true, createdAt: true } } as const;
 const TRACK = {
   id: true, title: true, trackNumber: true, completed: true, inProgress: true, completedAt: true,
@@ -24,7 +29,11 @@ type TrackRow = {
   id: string; title: string; trackNumber: number; completed: boolean; inProgress: boolean; completedAt: Date | null;
   pdfPage: number | null; playbackSpeed: number | null; lastPlayedAt: Date | null; filePath: string;
   sourceVideo: { lastPlayedAt: Date | null } | null;
-  tabs: { id: string; name: string; playbackSpeed: number | null; sortOrder: number }[];
+  tabs: {
+    id: string; name: string; playbackSpeed: number | null; sortOrder: number; pdfPage: number | null;
+    completed: boolean; inProgress: boolean; completedAt: Date | null; lastPlayedAt: Date | null;
+    chapterId: string | null;
+  }[];
   gpTabs: { id: string; title: string; playbackSpeed: number | null; createdAt: Date }[];
 };
 type VideoRow = Omit<TrackRow, "trackNumber" | "filePath" | "sourceVideo" | "title"> & {
@@ -49,11 +58,11 @@ export async function GET() {
     const books = await prisma.book.findMany({
       where: { inProgress: true },
       select: {
-        id: true, name: true, authorId: true, coverPath: true,
+        id: true, name: true, authorId: true, coverPath: true, practiseFromTabs: true,
         author: { select: { name: true } },
         tracks: { where: { chapterId: null }, select: TRACK },
         videos: { where: { chapterId: null }, select: VIDEO },
-        chapters: { select: { sortOrder: true, tracks: { select: TRACK }, videos: { select: VIDEO } } },
+        chapters: { select: { id: true, sortOrder: true, tracks: { select: TRACK }, videos: { select: VIDEO } } },
       },
     });
 
@@ -69,10 +78,12 @@ export async function GET() {
         authorId: b.authorId,
         authorName: b.author.name,
         coverPath: b.coverPath,
+        practiseFromTabs: b.practiseFromTabs,
         firstTrackPath: firstTrack?.filePath ?? null,
         tracks: b.tracks.map(toTrack),
         videos: b.videos.map(toVideo),
         chapters: b.chapters.map((ch) => ({
+          id: ch.id,
           sortOrder: ch.sortOrder,
           tracks: ch.tracks.map(toTrack),
           videos: ch.videos.map(toVideo),

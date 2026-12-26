@@ -6,7 +6,7 @@ import { announcePlayed } from "@/lib/metrics/playedEvent";
 
 const MIN_PLAY_SECONDS = 4;
 
-interface TrackerState {
+export interface TrackerState {
   playStartedAt: number | null; // Date.now() when play started, else null
   accumulatedSeconds: number;
   marked: boolean; // whether a play has already been recorded for the current item
@@ -14,7 +14,7 @@ interface TrackerState {
 }
 
 // Records lastPlayedAt once per item selection, after >= 4s of accumulated playback.
-async function markPlayed(state: TrackerState) {
+export async function markPlayed(state: TrackerState) {
   const total =
     state.accumulatedSeconds +
     (state.playStartedAt ? (Date.now() - state.playStartedAt) / 1000 : 0);

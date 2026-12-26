@@ -22,9 +22,12 @@ export function formatDurationLong(seconds: number): string {
 export function formatBookContents(
   trackCount: number,
   videoCount: number | undefined,
-  pdfPath: string | null
+  pdfPath: string | null,
+  /** A tab book's tab count (its practice items); null or omitted for other books. */
+  tabCount?: number | null
 ): string {
   const parts: string[] = [];
+  if (tabCount != null) parts.push(`${tabCount} tab${tabCount !== 1 ? "s" : ""}`);
   if (trackCount > 0) parts.push(`${trackCount} track${trackCount !== 1 ? "s" : ""}`);
   if (videoCount) parts.push(`${videoCount} video${videoCount !== 1 ? "s" : ""}`);
   if (parts.length > 0) return parts.join(" · ");

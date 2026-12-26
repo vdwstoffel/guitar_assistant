@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
 import { syncLinkedSpeed } from "@/lib/speedLinkSync";
 import { validateTabOwner } from "@/lib/tabOwner";
+import { progressPatchData } from "@/lib/progress";
+import { advanceAfterCompletion } from "@/lib/bookCursorSync";
+import { prismaBookCursorStore } from "@/lib/bookCursorPrisma";
 
 /**
  * The tab routes' bodies, shared by a lesson track's
@@ -24,6 +27,11 @@ export interface TabUpdateBody {
   alphatex?: string | null;
   tempo?: number;
   playbackSpeed?: number | null;
+  completed?: boolean;
+  inProgress?: boolean;
+  pdfPage?: number | null;
+  /** Tab books: the chapter to list this tab under; must be a chapter of the tab's own book. */
+  chapterId?: string | null;
 }
 
 /** The request's JSON body, or null when it is not JSON. */
@@ -87,19 +95,43 @@ export async function createTab(owner: TabOwnerWhere, body: TabCreateBody | null
 export async function updateTab(tabId: string, body: TabUpdateBody | null): Promise<NextResponse> {
   if (!body) return INVALID_BODY();
   try {
-    const { name, alphatex, tempo, playbackSpeed } = body;
-    const tab = await prisma.trackTab.update({
-      where: { id: tabId },
-      data: {
-        ...(name !== undefined && { name }),
-        ...(alphatex !== undefined && { alphatex }),
-        ...(tempo !== undefined && { tempo }),
-        // Clamp server-side too: the client control clamps, but the route is
-        // the actual boundary and a bad value would persist silently.
-        ...(playbackSpeed !== undefined && {
-          playbackSpeed: playbackSpeed === null ? null : clampPlaybackSpeed(playbackSpeed),
+    const { name, alphatex, tempo, playbackSpeed, pdfPage, chapterId } = body;
+    if (typeof chapterId === "string") {
+      const [chapter, owner] = await Promise.all([
+        prisma.chapter.findUnique({ where: { id: chapterId }, select: { bookId: true } }),
+        prisma.trackTab.findUnique({
+          where: { id: tabId },
+          select: { track: { select: { bookId: true } }, bookVideo: { select: { bookId: true } } },
         }),
-      },
+      ]);
+      const tabBookId = owner?.track?.bookId ?? owner?.bookVideo?.bookId ?? null;
+      if (!chapter || chapter.bookId !== tabBookId) {
+        return NextResponse.json({ error: "Chapter belongs to another book" }, { status: 400 });
+      }
+    }
+    // One transaction: the tab and — when this completes it in a book worked
+    // through from tabs — the next tab marked in progress (lib/bookCursorSync).
+    const tab = await prisma.$transaction(async (tx) => {
+      const updated = await tx.trackTab.update({
+        where: { id: tabId },
+        data: {
+          ...progressPatchData(body, new Date()),
+          ...(pdfPage !== undefined && { pdfPage }),
+          ...(chapterId !== undefined && { chapterId }),
+          ...(name !== undefined && { name }),
+          ...(alphatex !== undefined && { alphatex }),
+          ...(tempo !== undefined && { tempo }),
+          // Clamp server-side too: the client control clamps, but the route is
+          // the actual boundary and a bad value would persist silently.
+          ...(playbackSpeed !== undefined && {
+            playbackSpeed: playbackSpeed === null ? null : clampPlaybackSpeed(playbackSpeed),
+          }),
+        },
+      });
+      if (body.completed === true) {
+        await advanceAfterCompletion(prismaBookCursorStore(tx), { kind: "tab", id: tabId });
+      }
+      return updated;
     });
 
     // The owner comes from the row, not the URL: the client builds that URL

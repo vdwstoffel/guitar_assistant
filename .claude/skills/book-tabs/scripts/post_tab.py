@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Save a validated AlphaTex tab onto a lesson track or lesson video in the running app.
 
-    python3 post_tab.py <track id | video id> "<tab name>" tab.tex [--set-page N] [--replace] [--dry-run]
+    python3 post_tab.py <track id | video id> "<tab name>" tab.tex [--page N] [--set-page N] [--replace] [--dry-run]
 
 - runs validate_alphatex.mjs first and refuses to save a failing tab
 - takes the tab's tempo from its `\\tempo N` line (the app stores both)
 - refuses to overwrite a tab of the same name on that track or video unless --replace
-- --set-page N records the PDF page on the track or video, only if it has none yet,
-  so later lookups by page find it straight away
+- --page N sets THIS TAB's own PDF page (the page the exercise is printed on),
+  also on --replace. A tab book (Practise from tabs) lists its tabs by it.
+- --set-page N is different: it records the PDF page on the TRACK or VIDEO, only
+  if that has none yet, so later lookups by page find it straight away
 Talks to http://localhost:3000 (the Docker app) with urllib -- never curl
 from zsh, which mangles the backslashes in AlphaTex.
 """
@@ -29,7 +31,10 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ap.add_argument("track_id", help="a Track or BookVideo id from tracks.tsv")
 ap.add_argument("name")
 ap.add_argument("tex")
-ap.add_argument("--set-page", type=int)
+ap.add_argument("--page", type=int,
+                help="the TAB's own PDF page (set after saving, also with --replace)")
+ap.add_argument("--set-page", type=int,
+                help="the TRACK's or VIDEO's PDF page, only if it has none yet (not the tab's)")
 ap.add_argument("--replace", action="store_true")
 ap.add_argument("--dry-run", action="store_true")
 a = ap.parse_args()
@@ -88,6 +93,9 @@ if clash and not a.replace:
 
 action = "replace" if clash else "create"
 print(f'{action}: "{a.name}" (tempo {tempo}) on {kind} "{title}" -- {book}')
+if a.page:
+    old = clash.get("pdfPage") if clash else None
+    print(f"tab page: {'empty' if old is None else old} -> PDF page {a.page}")
 if a.set_page:
     if page is None:
         page_note = f"{kind} page: empty -> PDF page {a.set_page}"
@@ -109,3 +117,7 @@ print(f"saved: tab id {tab['id']}")
 if a.set_page and page is None:
     call("PATCH", OWNER, {"pdfPage": a.set_page})
     print(f"{kind} page set to PDF page {a.set_page}")
+
+if a.page:
+    call("PATCH", f"{TABS}/{tab['id']}", {"pdfPage": a.page})
+    print(f'tab "{a.name}" page set to PDF page {a.page}')

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { ensureBookHasProgress } from "@/lib/bookCursorSync";
+import { ensureBookHasProgress, switchBookToTabs } from "@/lib/bookCursorSync";
 import { prismaBookCursorStore } from "@/lib/bookCursorPrisma";
 import * as path from "path";
 import * as fs from "fs";
@@ -50,6 +50,7 @@ interface UpdateBookBody {
 
 interface PatchBookBody {
   inProgress?: boolean;
+  practiseFromTabs?: boolean;
 }
 
 export async function PATCH(
@@ -67,9 +68,12 @@ export async function PATCH(
         where: { id },
         data: {
           ...(body.inProgress !== undefined && { inProgress: body.inProgress }),
+          ...(body.practiseFromTabs !== undefined && { practiseFromTabs: body.practiseFromTabs }),
         },
       });
       if (body.inProgress === true) await ensureBookHasProgress(prismaBookCursorStore(tx), id);
+      // Switching a book to tabs carries its place over (the flag is written above).
+      if (body.practiseFromTabs === true) await switchBookToTabs(prismaBookCursorStore(tx), id);
       return tx.book.findUniqueOrThrow({
         where: { id },
         include: {
