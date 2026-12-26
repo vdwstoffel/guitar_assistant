@@ -9,20 +9,20 @@ const TABS = { select: { id: true, name: true, playbackSpeed: true, sortOrder: t
 const GP_TABS = { select: { id: true, title: true, playbackSpeed: true, createdAt: true } } as const;
 const TRACK = {
   id: true, title: true, trackNumber: true, completed: true, inProgress: true, completedAt: true,
-  pdfPage: true, lastPlayedAt: true, filePath: true,
+  pdfPage: true, playbackSpeed: true, lastPlayedAt: true, filePath: true,
   sourceVideo: { select: { lastPlayedAt: true } },
   tabs: TABS, gpTabs: GP_TABS,
 } as const;
 const VIDEO = {
   id: true, title: true, filename: true, trackNumber: true, sortOrder: true,
-  completed: true, inProgress: true, completedAt: true, pdfPage: true, lastPlayedAt: true,
+  completed: true, inProgress: true, completedAt: true, pdfPage: true, playbackSpeed: true, lastPlayedAt: true,
   extractedTrack: { select: { id: true } },
   tabs: TABS, gpTabs: GP_TABS,
 } as const;
 
 type TrackRow = {
   id: string; title: string; trackNumber: number; completed: boolean; inProgress: boolean; completedAt: Date | null;
-  pdfPage: number | null; lastPlayedAt: Date | null; filePath: string;
+  pdfPage: number | null; playbackSpeed: number | null; lastPlayedAt: Date | null; filePath: string;
   sourceVideo: { lastPlayedAt: Date | null } | null;
   tabs: { id: string; name: string; playbackSpeed: number | null; sortOrder: number }[];
   gpTabs: { id: string; title: string; playbackSpeed: number | null; createdAt: Date }[];

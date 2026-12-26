@@ -9,6 +9,7 @@ import {
   freshVideo,
   homeSelection,
   isSelectedRef,
+  liveSpeedFor,
   panelControls,
   preferredVideoId,
 } from "./practiceSelection";
@@ -121,5 +122,19 @@ describe("fresh copies after the server changed a book", () => {
     expect(freshVideo(gone, fresh)).toBe(gone);
     const kept = video("v-loose", { bookId: "b1" } as Partial<BookVideo>);
     expect(freshVideo(kept, { ...book } as Book)?.pdfPage).toBe(25);
+  });
+});
+
+describe("liveSpeedFor", () => {
+  it("gives the loaded track's or video's speed, 100 when never set", () => {
+    expect(liveSpeedFor(track("t", { playbackSpeed: 80 } as Partial<Track>), null, { kind: "track", id: "t" })).toBe(80);
+    expect(liveSpeedFor(track("t", { playbackSpeed: null } as Partial<Track>), null, { kind: "track", id: "t" })).toBe(100);
+    expect(liveSpeedFor(null, video("v", { playbackSpeed: 70 } as Partial<BookVideo>), { kind: "video", id: "v" })).toBe(70);
+  });
+
+  it("is null for any exercise that isn't loaded", () => {
+    expect(liveSpeedFor(track("t", { playbackSpeed: 80 } as Partial<Track>), null, { kind: "track", id: "other" })).toBeNull();
+    expect(liveSpeedFor(track("t"), null, { kind: "video", id: "t" })).toBeNull();
+    expect(liveSpeedFor(null, null, { kind: "track", id: "t" })).toBeNull();
   });
 });

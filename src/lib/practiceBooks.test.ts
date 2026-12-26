@@ -4,11 +4,11 @@ import { shapePracticeBook, type PracticeSourceBook, type PracticeSourceTrack, t
 type Over = Partial<Omit<PracticeSourceTrack, "id" | "trackNumber">>;
 const t = (id: string, n: number, over: Over = {}): PracticeSourceTrack => ({
   id, title: id, trackNumber: n, completed: false, inProgress: false, completedAt: null,
-  pdfPage: null, lastPlayedAt: null, sourceVideoLastPlayedAt: null, tabs: [], gpTabs: [], ...over,
+  pdfPage: null, playbackSpeed: null, lastPlayedAt: null, sourceVideoLastPlayedAt: null, tabs: [], gpTabs: [], ...over,
 });
 const v = (id: string, n: number, over: Partial<Omit<PracticeSourceVideo, "id">> = {}): PracticeSourceVideo => ({
   id, title: id, filename: `${id}.mp4`, trackNumber: n, sortOrder: n, completed: false, inProgress: false,
-  completedAt: null, extractedTrackId: null, pdfPage: null, lastPlayedAt: null, tabs: [], gpTabs: [], ...over,
+  completedAt: null, extractedTrackId: null, pdfPage: null, playbackSpeed: null, lastPlayedAt: null, tabs: [], gpTabs: [], ...over,
 });
 const src = (over: Partial<PracticeSourceBook> = {}): PracticeSourceBook => ({
   id: "b1", name: "Metal Rhythm Guitar Vol. 2", authorId: "a1", authorName: "Rob Thorpe",
@@ -30,7 +30,7 @@ describe("shapePracticeBook", () => {
       ],
     }));
     expect(card.now).toEqual({
-      kind: "track", id: "babylon", title: "Babylon", pdfPage: 64,
+      kind: "track", id: "babylon", title: "Babylon", pdfPage: 64, speed: 100,
       lastPracticed: "2026-12-24T10:00:00.000Z",
       tabs: [
         { id: "intro", name: "Intro", speed: 100, kind: "alphatex" },
@@ -40,6 +40,16 @@ describe("shapePracticeBook", () => {
     });
     expect(card.revise).toMatchObject({ kind: "track", id: "demons", title: "Demon's Waltz", pdfPage: 61 });
     expect(card).toMatchObject({ complete: false, startTarget: null, completedCount: 1, totalCount: 2 });
+  });
+
+  it("gives each entry the speed its recording or video plays at: 100 when never set", () => {
+    const card = shapePracticeBook(src({
+      tracks: [t("done", 1, { completed: true, playbackSpeed: 85 }), t("now", 2, { inProgress: true })],
+    }));
+    expect(card.revise?.speed).toBe(85);
+    expect(card.now?.speed).toBe(100);
+    const vcard = shapePracticeBook(src({ videos: [v("45", 45, { inProgress: true, playbackSpeed: 70 })] }));
+    expect(vcard.now?.speed).toBe(70);
   });
 
   it("carries the book's header fields", () => {

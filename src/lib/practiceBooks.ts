@@ -6,6 +6,7 @@ import {
   type CursorTrack,
   type CursorVideo,
 } from "@/lib/bookCursor";
+import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
 import { practiceTabRefs, type PracticeTabRef } from "@/lib/practiceTabs";
 
 /**
@@ -21,6 +22,8 @@ export interface PracticeEntry {
   id: string;
   title: string;
   pdfPage: number | null;
+  /** The speed its recording or video plays at, in percent (never set → 100). */
+  speed: number;
   tabs: PracticeTabRef[];
   lastPracticed: string | null;
 }
@@ -45,6 +48,7 @@ type GpTab = { id: string; title: string; playbackSpeed: number | null; createdA
 
 export interface PracticeSourceTrack extends CursorTrack {
   pdfPage: number | null;
+  playbackSpeed: number | null;
   lastPlayedAt: Date | string | null;
   /** When the video this track's audio came from was last played, if it has one. */
   sourceVideoLastPlayedAt: Date | string | null;
@@ -54,6 +58,7 @@ export interface PracticeSourceTrack extends CursorTrack {
 
 export interface PracticeSourceVideo extends CursorVideo {
   pdfPage: number | null;
+  playbackSpeed: number | null;
   lastPlayedAt: Date | string | null;
   tabs: ScoredTab[];
   gpTabs: GpTab[];
@@ -91,14 +96,14 @@ export function shapePracticeBook(src: PracticeSourceBook): PracticeBookCard {
     if (item.kind === "track") {
       const t = tracks.get(item.id)!;
       return {
-        kind: "track", id: t.id, title: t.title, pdfPage: t.pdfPage,
+        kind: "track", id: t.id, title: t.title, pdfPage: t.pdfPage, speed: clampPlaybackSpeed(t.playbackSpeed),
         tabs: practiceTabRefs(t.tabs, t.gpTabs),
         lastPracticed: later(t.lastPlayedAt, t.sourceVideoLastPlayedAt),
       };
     }
     const v = videos.get(item.id)!;
     return {
-      kind: "video", id: v.id, title: item.title, pdfPage: v.pdfPage,
+      kind: "video", id: v.id, title: item.title, pdfPage: v.pdfPage, speed: clampPlaybackSpeed(v.playbackSpeed),
       tabs: practiceTabRefs(v.tabs, v.gpTabs),
       lastPracticed: iso(v.lastPlayedAt),
     };

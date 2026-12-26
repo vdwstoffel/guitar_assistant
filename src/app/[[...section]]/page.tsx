@@ -19,6 +19,7 @@ import {
   freshTrack,
   freshVideo,
   isSelectedRef,
+  liveSpeedFor,
   panelControls,
   preferredVideoId,
   type PracticeSelection,
@@ -1093,6 +1094,11 @@ export default function Home() {
 
   const homeIsSelected = useCallback(
     (ref: CursorRef) => isSelectedRef(currentTrack, selectedVideo, ref),
+    [currentTrack, selectedVideo],
+  );
+  // The loaded exercise's row follows the player's speed as it changes.
+  const homeLiveSpeed = useCallback(
+    (ref: CursorRef) => liveSpeedFor(currentTrack, selectedVideo, ref),
     [currentTrack, selectedVideo],
   );
 
@@ -2757,6 +2763,7 @@ export default function Home() {
             <HomeView
               refreshToken={homeRefreshToken}
               isSelected={homeIsSelected}
+              liveSpeed={homeLiveSpeed}
               onSelect={handleHomeSelect}
               onDone={handleHomeDone}
               onStart={handleHomeStart}

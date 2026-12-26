@@ -13,6 +13,8 @@ export interface InProgressCardProps {
   sections: HomeSection[];
   /** Whether a row is the exercise loaded in the practice frame now. */
   isSelected: (ref: CursorRef) => boolean;
+  /** The player's speed for the exercise loaded now (null for any other), so its row follows a change at once. */
+  liveSpeed?: (ref: CursorRef) => number | null;
   isDoneToday: (lastPracticed: string | null) => boolean;
   /** Load an exercise into the practice frame, right here on Home. */
   onSelect: (bookId: string, ref: CursorRef) => void;
@@ -83,7 +85,8 @@ function statusText(book: PracticeBookCard): string {
 }
 
 /** One book: its header, then Revise above Now, and Now's tabs as chips. */
-function BookBlock({ book, isSelected, isDoneToday, onSelect, onDone, onStart, onGoToTab, onOpenBook }: InProgressCardProps & { book: PracticeBookCard }) {
+function BookBlock({ book, isSelected, liveSpeed, isDoneToday, onSelect, onDone, onStart, onGoToTab, onOpenBook }: InProgressCardProps & { book: PracticeBookCard }) {
+  const speedOf = (entry: PracticeEntry) => liveSpeed?.(refOf(entry)) ?? entry.speed;
   const pct = book.totalCount > 0 ? Math.round((book.completedCount / book.totalCount) * 100) : 0;
   return (
     <section aria-label={book.name}>
@@ -120,6 +123,7 @@ function BookBlock({ book, isSelected, isDoneToday, onSelect, onDone, onStart, o
           <EntryRow
             entry={book.revise}
             role="revise"
+            speed={speedOf(book.revise)}
             selected={isSelected(refOf(book.revise))}
             playedToday={isDoneToday(book.revise.lastPracticed)}
             onSelect={() => onSelect(book.id, refOf(book.revise!))}
@@ -131,6 +135,7 @@ function BookBlock({ book, isSelected, isDoneToday, onSelect, onDone, onStart, o
               entry={book.now}
               selected={isSelected(refOf(book.now))}
               role="now"
+              speed={speedOf(book.now)}
               playedToday={isDoneToday(book.now.lastPracticed)}
               onSelect={() => onSelect(book.id, refOf(book.now!))}
               action={<DoneButton title={book.now.title} onDone={() => onDone(book.id, refOf(book.now!))} />}
@@ -170,6 +175,7 @@ function Tag({ role, muted = false }: { role: "revise" | "now"; muted?: boolean 
 function EntryRow({
   entry,
   role,
+  speed,
   selected,
   playedToday,
   onSelect,
@@ -177,6 +183,8 @@ function EntryRow({
 }: {
   entry: PracticeEntry;
   role: "revise" | "now";
+  /** Its recording's or video's speed: shown beside the title when it isn't 100%. */
+  speed: number;
   selected: boolean;
   playedToday: boolean;
   onSelect: () => void;
@@ -193,7 +201,13 @@ function EntryRow({
     >
       <button onClick={onSelect} className="flex-1 min-w-0 flex items-center gap-2.5 px-2 py-1.5 text-left">
         <Tag role={role} muted={playedToday} />
-        <span className={`text-sm truncate flex-1 min-w-0 ${titleColour}`}>{entry.title}</span>
+        <span className={`text-sm truncate min-w-0 ${titleColour}`}>{entry.title}</span>
+        {speed !== 100 && (
+          <span className="text-[11px] text-amber-400 tabular-nums shrink-0" title={`The ${entry.kind === "video" ? "video" : "recording"} plays at ${speed}%`}>
+            {speed}%
+          </span>
+        )}
+        <span className="flex-1" />
         {entry.pdfPage !== null && <span className="text-[11px] text-gray-500 shrink-0 tabular-nums">p.{entry.pdfPage}</span>}
       </button>
       {action && <span className="pr-1 shrink-0">{action}</span>}

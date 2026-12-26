@@ -1,4 +1,5 @@
 import type { CursorRef } from "@/lib/bookCursor";
+import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
 import type { Book, BookVideo, Track } from "@/types";
 
 /**
@@ -79,4 +80,15 @@ export function freshTrack(loaded: Track | null, fresh: Book): Track | null {
 
 export function freshVideo(loaded: BookVideo | null, fresh: Book): BookVideo | null {
   return loaded && loaded.bookId === fresh.id ? findVideoInBook(fresh, loaded.id) ?? loaded : loaded;
+}
+
+/**
+ * The player's speed for a Home row when that row's exercise is the one
+ * loaded (so the row follows a speed change at once); null for any other
+ * row, which shows the speed saved with it.
+ */
+export function liveSpeedFor(track: Track | null, video: BookVideo | null, ref: CursorRef): number | null {
+  if (ref.kind === "track" && track?.id === ref.id) return clampPlaybackSpeed(track.playbackSpeed);
+  if (ref.kind === "video" && video?.id === ref.id) return clampPlaybackSpeed(video.playbackSpeed);
+  return null;
 }

@@ -3,7 +3,7 @@ import type { PracticeBookCard, PracticeEntry } from "./practiceBooks";
 import { otherPracticeItems, rankHomeSections, type PracticeItem } from "./homeSections";
 
 const entry = (id: string, lastPracticed: string | null = null): PracticeEntry => ({
-  kind: "track", id, title: id, pdfPage: null, tabs: [], lastPracticed,
+  kind: "track", id, title: id, pdfPage: null, speed: 100, tabs: [], lastPracticed,
 });
 const card = (id: string, over: Partial<PracticeBookCard> = {}): PracticeBookCard => ({
   id, name: id, authorId: "a", authorName: "A", coverTrackPath: null, customCoverPath: null,

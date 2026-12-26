@@ -8,7 +8,7 @@ import InProgressCard from "./InProgressCard";
 afterEach(cleanup);
 
 const babylon: PracticeEntry = {
-  kind: "track", id: "babylon", title: "Babylon", pdfPage: 64, lastPracticed: null,
+  kind: "track", id: "babylon", title: "Babylon", pdfPage: 64, speed: 100, lastPracticed: null,
   tabs: [
     { id: "intro", name: "Intro riff", speed: 100, kind: "alphatex" },
     { id: "verse", name: "Verse", speed: 80, kind: "alphatex" },
@@ -16,7 +16,7 @@ const babylon: PracticeEntry = {
   ],
 };
 const demons: PracticeEntry = {
-  kind: "track", id: "demons", title: "Demon's Waltz", pdfPage: 61, lastPracticed: null,
+  kind: "track", id: "demons", title: "Demon's Waltz", pdfPage: 61, speed: 100, lastPracticed: null,
   tabs: [{ id: "d1", name: "Main riff", speed: 100, kind: "alphatex" }],
 };
 const card = (over: Partial<PracticeBookCard> = {}): PracticeBookCard => ({
@@ -130,6 +130,26 @@ describe("InProgressCard — every book open", () => {
     await act(async () => fireEvent.click(done));
     expect(screen.getByRole("alert").textContent).toBe("Didn't save — try again");
     expect((done as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows the recording's speed beside the title when it isn't 100%", () => {
+    renderCard(sections(card({ now: { ...babylon, speed: 70 }, revise: { ...demons, speed: 85 } })));
+    expect(screen.getByText("Babylon").closest("[data-row]")?.textContent).toContain("70%");
+    expect(screen.getByText("Demon's Waltz").closest("[data-row]")?.textContent).toContain("85%");
+  });
+
+  it("shows no speed for a recording at 100%", () => {
+    renderCard(sections(card()));
+    expect(screen.getByText("Babylon").closest("[data-row]")?.textContent).not.toContain("%");
+    expect(screen.getByText("Demon's Waltz").closest("[data-row]")?.textContent).not.toContain("%");
+  });
+
+  it("follows the player's speed for the exercise loaded now", () => {
+    renderCard(sections(card({ now: { ...babylon, speed: 100 } })), {
+      liveSpeed: (ref: { id: string }) => (ref.id === "babylon" ? 80 : null),
+    });
+    expect(screen.getByText("Babylon").closest("[data-row]")?.textContent).toContain("80%");
+    expect(screen.getByText("Demon's Waltz").closest("[data-row]")?.textContent).not.toContain("%");
   });
 
   it("shows Now's tabs as chips: a speed only when slowed down, Guitar Pro files marked", () => {
