@@ -54,6 +54,12 @@ interface TrackTabsModalProps {
    */
   dockStorageKey?: string;
   defaultDock?: Dock;
+  /**
+   * Home: render in place, filling the practice panel like the book or the
+   * video — no window over the page, no docking or resizing. The list and the
+   * open tab both fill the container this is put in.
+   */
+  inline?: boolean;
 }
 
 // Where the editor sits relative to the page behind it. Tabs are written
@@ -115,6 +121,7 @@ export default function TrackTabsModal({
   initialPracticeId = null,
   dockStorageKey = DOCK_KEY,
   defaultDock = "left",
+  inline = false,
 }: TrackTabsModalProps) {
   const [tabs, setTabs] = useState<TrackTab[]>(owner.tabs ?? []);
   const ownerTitle = tabOwnerTitle(owner);
@@ -275,12 +282,19 @@ export default function TrackTabsModal({
       {/* Hidden rather than unmounted while the editor is open, so the list's
           own state survives closing the editor. */}
       <div
-        className={`fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 ${
-          practiceRow ? "hidden" : ""
-        }`}
-        onClick={onClose}
+        className={`${
+          inline ? "h-full flex flex-col" : "fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+        } ${practiceRow ? "hidden" : ""}`}
+        onClick={inline ? undefined : onClose}
       >
-        <div className="bg-gray-800 rounded-xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div
+          className={
+            inline
+              ? "bg-gray-800 h-full w-full flex flex-col"
+              : "bg-gray-800 rounded-xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl"
+          }
+          onClick={(e) => e.stopPropagation()}
+        >
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-gray-700 shrink-0">
             <h2 className="text-white font-semibold">
@@ -461,16 +475,20 @@ export default function TrackTabsModal({
       */}
       {practiceRow && (
         <div
-          className={`fixed inset-y-0 z-60 flex flex-col bg-gray-800 shadow-2xl ${
-            dock === "full"
-              ? "inset-x-0"
-              : dock === "left"
-                ? "left-0 border-r border-gray-600"
-                : "right-0 border-l border-gray-600"
-          }`}
-          style={dock === "full" ? undefined : { width: dockWidth }}
+          className={
+            inline
+              ? "h-full flex flex-col bg-gray-800"
+              : `fixed inset-y-0 z-60 flex flex-col bg-gray-800 shadow-2xl ${
+                  dock === "full"
+                    ? "inset-x-0"
+                    : dock === "left"
+                      ? "left-0 border-r border-gray-600"
+                      : "right-0 border-l border-gray-600"
+                }`
+          }
+          style={inline || dock === "full" ? undefined : { width: dockWidth }}
         >
-          {dock !== "full" && (
+          {!inline && dock !== "full" && (
             <div
               onPointerDown={startResize}
               role="separator"
@@ -487,7 +505,7 @@ export default function TrackTabsModal({
                 <span className="ml-2 text-xs font-normal text-gray-400">{ownerTitle}</span>
               </h2>
               <div className="flex items-center gap-1 shrink-0">
-                {(
+                {!inline && (
                   [
                     ["left", "⇤", "Dock left (keeps the PDF visible)"],
                     ["full", "⤢", "Use the whole window"],

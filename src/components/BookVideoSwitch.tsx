@@ -13,8 +13,15 @@ interface BookVideoSwitchProps {
   activeVideoId: string | null;
   onBook: () => void;
   onVideo: (video: BookVideo) => void;
-  /** Home only: open the selected exercise's tabs (adds a "♫ Tab" button). */
+  /** Home only: show the exercise's tab in the panel (adds a Tab segment). */
   onTabs?: () => void;
+  /** The panel shows a tab now. */
+  showingTab?: boolean;
+  /** The exercise's tabs; a picker appears for two or more. */
+  tabOptions?: { id: string; name: string }[];
+  /** The tab on screen, when one is. */
+  activeTabId?: string | null;
+  onPickTab?: (id: string) => void;
   /** Home only: put the exercise away (adds a ✕). */
   onClose?: () => void;
 }
@@ -35,6 +42,10 @@ export default function BookVideoSwitch({
   onBook,
   onVideo,
   onTabs,
+  showingTab = false,
+  tabOptions = [],
+  activeTabId = null,
+  onPickTab,
   onClose,
 }: BookVideoSwitchProps) {
   const segment = (active: boolean) =>
@@ -45,12 +56,12 @@ export default function BookVideoSwitch({
 
   return (
     <div className="absolute top-2 left-2 z-20 flex items-center gap-1.5 rounded-lg border border-gray-700 bg-gray-900/85 p-1 text-xs backdrop-blur-sm shadow-lg">
-      <div role="tablist" aria-label="Show the book or the video" className="flex items-center gap-0.5">
+      <div role="tablist" aria-label={onTabs ? "Show the book, the video or the tab" : "Show the book or the video"} className="flex items-center gap-0.5">
         <button
           role="tab"
-          aria-selected={!showingVideo}
+          aria-selected={!showingVideo && !showingTab}
           onClick={onBook}
-          className={segment(!showingVideo)}
+          className={segment(!showingVideo && !showingTab)}
           title="Show the book's page"
         >
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
@@ -60,10 +71,10 @@ export default function BookVideoSwitch({
         </button>
         <button
           role="tab"
-          aria-selected={showingVideo}
+          aria-selected={showingVideo && !showingTab}
           onClick={() => videoToOpen && onVideo(videoToOpen)}
           disabled={!videoToOpen}
-          className={segment(showingVideo)}
+          className={segment(showingVideo && !showingTab)}
           title={videoToOpen ? `Watch "${label(videoToOpen)}"` : "No video for this page yet"}
         >
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
@@ -71,6 +82,18 @@ export default function BookVideoSwitch({
           </svg>
           Video
         </button>
+        {onTabs && (
+          <button
+            role="tab"
+            aria-selected={showingTab}
+            onClick={onTabs}
+            className={segment(showingTab)}
+            title={tabOptions.length > 0 ? "Show this exercise's tab here" : "This exercise's Guitar Tabs — add one here"}
+          >
+            <span aria-hidden>♫</span>
+            Tab
+          </button>
+        )}
       </div>
       {pageVideos.length > 1 && (
         <select
@@ -89,11 +112,19 @@ export default function BookVideoSwitch({
           ))}
         </select>
       )}
-      {onTabs && (
-        <button onClick={onTabs} className={segment(false)} title="Open this exercise's tabs">
-          <span aria-hidden>♫</span>
-          Tab
-        </button>
+      {onTabs && showingTab && tabOptions.length > 1 && (
+        <select
+          aria-label="Tabs for this exercise"
+          value={activeTabId ?? ""}
+          onChange={(e) => onPickTab?.(e.target.value)}
+          className="max-w-48 truncate rounded-md border border-gray-600 bg-gray-800 px-1.5 py-1 text-gray-200 focus:outline-none focus:border-blue-500"
+        >
+          {tabOptions.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
       )}
       {onClose && (
         <button

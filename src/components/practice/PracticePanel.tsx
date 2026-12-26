@@ -4,6 +4,8 @@ import PdfViewer from "@/components/PdfViewer";
 interface PracticePanelProps {
   /** The Book | Video switch, drawn over the top-left corner. */
   switchBar: ReactNode | null;
+  /** A tab, when one is open in the panel (Home); shown ahead of the video and the book. */
+  tabView?: ReactNode | null;
   /** The lesson video, when it is the one on screen. */
   videoPlayer: ReactNode | null;
   pdf: {
@@ -18,12 +20,15 @@ interface PracticePanelProps {
   emptyText: string;
 }
 
-/** The right-hand practice panel: the lesson video, else the book's page, else a hint. */
-export default function PracticePanel({ switchBar, videoPlayer, pdf, sidebar, emptyText }: PracticePanelProps) {
+/** The right-hand practice panel: a tab (Home), else the lesson video, else the book's page, else a hint. */
+export default function PracticePanel({ switchBar, tabView = null, videoPlayer, pdf, sidebar, emptyText }: PracticePanelProps) {
   return (
     <>
       {switchBar}
-      {videoPlayer ? (
+      {tabView ? (
+        // Room at the top for the switch drawn over the corner.
+        <div className="flex-1 min-h-0 overflow-hidden pt-11">{tabView}</div>
+      ) : videoPlayer ? (
         <div className="flex-1 overflow-hidden">{videoPlayer}</div>
       ) : pdf ? (
         <div className="flex flex-1 min-h-0">

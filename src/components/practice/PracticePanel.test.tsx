@@ -25,6 +25,13 @@ describe("PracticePanel", () => {
     expect(screen.getByText("markers column")).toBeTruthy();
   });
 
+  it("shows a tab in the panel ahead of the video or the book", () => {
+    render(<PracticePanel switchBar={null} tabView={<div>the tab</div>} videoPlayer={<div>the video</div>} pdf={pdf} sidebar={null} emptyText="Nothing" />);
+    expect(screen.getByText("the tab")).toBeTruthy();
+    expect(screen.queryByText("the video")).toBeNull();
+    expect(screen.queryByText("pdf:books/metal.pdf:64")).toBeNull();
+  });
+
   it("shows the empty text with neither", () => {
     render(<PracticePanel switchBar={null} videoPlayer={null} pdf={null} sidebar={null} emptyText="Pick a track to practise" />);
     expect(screen.getByText("Pick a track to practise")).toBeTruthy();

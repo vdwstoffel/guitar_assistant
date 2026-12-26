@@ -92,3 +92,13 @@ export function liveSpeedFor(track: Track | null, video: BookVideo | null, ref: 
   if (ref.kind === "video" && video?.id === ref.id) return clampPlaybackSpeed(video.playbackSpeed);
   return null;
 }
+
+/**
+ * Which tab the panel's Tab shows for an exercise: the one shown last for
+ * it, if it still exists, else its first; null when it has none (the
+ * Guitar Tabs list shows instead, so one can be added).
+ */
+export function homeTabTarget(rows: { id: string }[], lastTabId: string | null): string | null {
+  if (lastTabId && rows.some((r) => r.id === lastTabId)) return lastTabId;
+  return rows[0]?.id ?? null;
+}

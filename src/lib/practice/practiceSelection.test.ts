@@ -8,6 +8,7 @@ import {
   freshTrack,
   freshVideo,
   homeSelection,
+  homeTabTarget,
   isSelectedRef,
   liveSpeedFor,
   panelControls,
@@ -136,5 +137,19 @@ describe("liveSpeedFor", () => {
     expect(liveSpeedFor(track("t", { playbackSpeed: 80 } as Partial<Track>), null, { kind: "track", id: "other" })).toBeNull();
     expect(liveSpeedFor(track("t"), null, { kind: "video", id: "t" })).toBeNull();
     expect(liveSpeedFor(null, null, { kind: "track", id: "t" })).toBeNull();
+  });
+});
+
+describe("homeTabTarget", () => {
+  const rows = [{ id: "a" }, { id: "b" }];
+  it("reopens the tab shown last for that exercise", () => {
+    expect(homeTabTarget(rows, "b")).toBe("b");
+  });
+  it("falls back to the first tab when there is no last one, or it is gone", () => {
+    expect(homeTabTarget(rows, null)).toBe("a");
+    expect(homeTabTarget(rows, "deleted")).toBe("a");
+  });
+  it("is null for an exercise with no tabs (the list shows instead)", () => {
+    expect(homeTabTarget([], "a")).toBeNull();
   });
 });

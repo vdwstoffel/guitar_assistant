@@ -12,18 +12,45 @@ const base = { showingVideo: false, videoToOpen: video, pageVideos: [video], act
 describe("BookVideoSwitch", () => {
   it("has no Tab or Close without their handlers", () => {
     render(<BookVideoSwitch {...base} />);
-    expect(screen.queryByRole("button", { name: /Tab/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /Tab/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
   });
 
-  it("opens the tabs and closes when given handlers", () => {
+  it("offers Tab as a third choice beside Book and Video, and closes", () => {
     const onTabs = vi.fn();
     const onClose = vi.fn();
     render(<BookVideoSwitch {...base} onTabs={onTabs} onClose={onClose} />);
-    fireEvent.click(screen.getByRole("button", { name: /Tab/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Tab/ }));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onTabs).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("marks Tab as the one showing, and not Book", () => {
+    render(<BookVideoSwitch {...base} onTabs={vi.fn()} showingTab />);
+    expect(screen.getByRole("tab", { name: /Tab/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: /Book/ }).getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("picks between an exercise's tabs when it has several", () => {
+    const onPickTab = vi.fn();
+    render(
+      <BookVideoSwitch
+        {...base}
+        onTabs={vi.fn()}
+        showingTab
+        tabOptions={[{ id: "a", name: "Verse" }, { id: "b", name: "Chorus" }]}
+        activeTabId="a"
+        onPickTab={onPickTab}
+      />,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Tabs for this exercise" }), { target: { value: "b" } });
+    expect(onPickTab).toHaveBeenCalledWith("b");
+  });
+
+  it("has no tab picker for a single tab", () => {
+    render(<BookVideoSwitch {...base} onTabs={vi.fn()} showingTab tabOptions={[{ id: "a", name: "Verse" }]} activeTabId="a" onPickTab={vi.fn()} />);
+    expect(screen.queryByRole("combobox", { name: "Tabs for this exercise" })).toBeNull();
   });
 
   it("still flips between the book and the video", () => {

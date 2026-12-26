@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, type ComponentProps } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import BookGrid from "@/components/BookGrid";
 import TrackListView from "@/components/TrackListView";
@@ -18,6 +18,8 @@ import {
   freshBookDetail,
   freshTrack,
   freshVideo,
+  homeSelection,
+  homeTabTarget,
   isSelectedRef,
   liveSpeedFor,
   panelControls,
@@ -289,26 +291,20 @@ export default function Home() {
   // A video row's ♫: its tabs open beside whatever the right pane shows (the
   // book's PDF, usually) — the video is not selected, so nothing switches.
   const handleVideoTabs = useCallback((video: BookVideo, rowId: string | null) => {
-    setTabsOnHome(false);
     setTabsInitialId(rowId);
     setTabsOwner(video);
   }, []);
-  // A tab picked on Home opens right there, docked right so the list stays
-  // in view, instead of taking the user to its book. Closing it bumps the
-  // token so Home refetches and the speeds re-sort.
-  const [tabsOnHome, setTabsOnHome] = useState(false);
   const [homeRefreshToken, setHomeRefreshToken] = useState(0);
-  // Whether a Home-opened panel is open right now. Closing it flushes the
-  // editor's pending save as it unmounts, and that save can land after the
-  // close's own refetch: when a save from Home lands with the panel already
-  // closed, refetch again so the list shows the speed just set.
-  const homePanelOpenRef = useRef(false);
+  // Home: the tab shown in the practice panel, in place of the book or the
+  // video (null shows those). Lessons opens tabs in its docked window.
+  const [homeTab, setHomeTab] = useState<{ owner: TabOwner; tabId: string | null } | null>(null);
+  // The tab last shown on Home for each exercise, so Tab reopens it.
+  const homeLastTabRef = useRef(new Map<string, string>());
+  // A tab saved from Home's panel: refetch the list once the save lands, so
+  // its chip shows the speed just set. (Closing the panel flushes the
+  // editor's pending save as it unmounts, which lands here too.)
   const refreshHomeAfterSave = useCallback((save: Promise<unknown>) => {
-    save
-      .then(() => {
-        if (!homePanelOpenRef.current) setHomeRefreshToken((n) => n + 1);
-      })
-      .catch(() => {});
+    save.then(() => setHomeRefreshToken((n) => n + 1)).catch(() => {});
   }, []);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<BookVideo | null>(null);
@@ -1037,6 +1033,8 @@ export default function Home() {
   const nextHomeTabs = useMemo(createLatestRequest, []);
 
   const applyPracticeSelection = useCallback((selection: PracticeSelection, book: Book | null) => {
+    // Another exercise (or none) goes back to its book or video.
+    setHomeTab(null);
     setSelectedBookDetail(book);
     setCurrentTrack(selection.track);
     setCurrentAuthorId(selection.track && book ? book.authorId : null);
@@ -1102,26 +1100,42 @@ export default function Home() {
     [currentTrack, selectedVideo],
   );
 
+  const tabRowsFor = (owner: TabOwner) =>
+    trackTabRows(
+      owner.tabs ?? [],
+      gpSongs.filter((g) => (isVideoOwner(owner) ? g.bookVideoId === owner.id : g.trackId === owner.id)),
+    );
+
   /**
-   * Opens an exercise's Guitar Tabs. On Home it docks right, so the list
-   * stays in view, and closing it refreshes the list (speeds may have
-   * moved); in Lessons it docks as it always has.
+   * Opens an exercise's tabs. On Home they fill the practice panel, like the
+   * book or the video — `initialTabId`, else the one shown last, else the
+   * first; with none, its Guitar Tabs list, where one can be added. In
+   * Lessons they open in the docked window as they always have.
    */
   const openTabsFor = (owner: TabOwner, initialTabId: string | null) => {
-    const onHome = activeSection === 'home';
-    if (onHome) homePanelOpenRef.current = true;
-    setTabsOnHome(onHome);
+    if (activeSection === 'home') {
+      const tabId = initialTabId ?? homeTabTarget(tabRowsFor(owner), homeLastTabRef.current.get(owner.id) ?? null);
+      if (tabId) homeLastTabRef.current.set(owner.id, tabId);
+      setHomeTab({ owner, tabId });
+      return;
+    }
     setTabsInitialId(initialTabId);
     setTabsOwner(owner);
   };
 
-  /** A tab (or the tab list) of an exercise on Home's list, which need not be the loaded one. */
+  /** A tab chip on Home's list: its exercise need not be the loaded one. */
   const openHomeTabs = async (bookId: string, ref: CursorRef, initialTabId: string | null) => {
     const request = nextHomeTabs();
     try {
       const book = await fetchBookForHome(bookId);
       const owner: TabOwner | undefined = ref.kind === "video" ? findVideoInBook(book, ref.id) : findTrackInBook(book, ref.id);
       if (!owner || !request.isLatest()) return;
+      // Like clicking its row: an exercise not loaded yet loads (recording,
+      // book behind the tab). One already loaded keeps its page and playback.
+      if (!isSelectedRef(currentTrack, selectedVideo, ref)) {
+        const selection = homeSelection(book, ref);
+        if (selection) applyPracticeSelection(selection, book);
+      }
       openTabsFor(owner, initialTabId);
     } catch (error) {
       console.error("Failed to open the tab:", error);
@@ -2686,7 +2700,10 @@ export default function Home() {
   const fitToPageMarkers = isFitToPage && practiceItem && markerBarState && markerBarState.showMarkers ? (
     <MarkersBarFromState state={markerBarState} markers={practiceItem.markers} layout="vertical" visible={true} {...markersBarHandlers} />
   ) : null;
-  const fullWidthMarkers = practiceItem && markerBarState && !(isFitToPage && pdfPath && practicePanelShown) ? (
+  // On Home a tab can fill the panel, hiding the column beside the page: then
+  // the markers go full width again.
+  const homeShowsTab = activeSection === 'home' && !!homeTab;
+  const fullWidthMarkers = practiceItem && markerBarState && !(isFitToPage && pdfPath && practicePanelShown && !homeShowsTab) ? (
     <MarkersBarFromState state={markerBarState} markers={practiceItem.markers} visible={markerBarState.showMarkers} {...markersBarHandlers} />
   ) : null;
   const practiceVideo = selectedVideo && showVideo ? (
@@ -2716,6 +2733,45 @@ export default function Home() {
       onTabOpen={(id) => openTabsFor(selectedVideo, id)}
     />
   ) : null;
+  // What any tab view of an exercise is wired to: Lessons' docked window and
+  // Home's panel share it. `afterSave` runs on each tab save (Home refreshes
+  // its list so chip speeds follow).
+  const tabViewProps = (
+    owner: TabOwner,
+    afterSave?: (save: Promise<unknown>) => void,
+  ): Omit<ComponentProps<typeof TrackTabsModal>, "onClose"> => ({
+    owner,
+    gpSongs: gpSongs.filter((g) => (isVideoOwner(owner) ? g.bookVideoId === owner.id : g.trackId === owner.id)),
+    onTabCreate: (name, alphatex, tempo) => handleTabCreate(owner, name, alphatex, tempo),
+    onTabUpdate: (tabId, updates) => {
+      const save = handleTabUpdate(owner, tabId, updates);
+      afterSave?.(save);
+      return save;
+    },
+    onTabDelete: (tabId) => handleTabDelete(owner, tabId),
+    onGpImport: (files) => handleGpImportOnto(owner, files),
+    onGpDelete: handleGpSongDelete,
+    onGpSectionsChange: handleGpSectionsChange,
+    onGpPatch: (id, patch) => {
+      const save = handleGpSongPatch(id, patch);
+      afterSave?.(save);
+    },
+    onSpeedLinkChange: (linked) => handleSpeedLinkToggle(owner, linked),
+    onLinkedSpeed: (speed) => handleLinkedSpeed(owner, speed),
+  });
+  // Home: a tab open in the practice panel, in place of the book or video.
+  const homeTabView = activeSection === 'home' && homeTab ? (
+    <TrackTabsModal
+      key={homeTab.owner.id}
+      {...tabViewProps(homeTab.owner, refreshHomeAfterSave)}
+      inline
+      initialPracticeId={homeTab.tabId}
+      onClose={() => setHomeTab(null)}
+    />
+  ) : null;
+  // The loaded exercise's tabs, for the panel's Tab picker.
+  const homeTabOptions = (currentTrack ? currentTabRows : currentVideoTabRows).map((r) => ({ id: r.id, name: r.name }));
+
   const practicePanel = (
     <PracticePanel
       switchBar={panelSwitch.showSwitch ? (
@@ -2725,17 +2781,26 @@ export default function Home() {
           pageVideos={pageVideos}
           activeVideoId={selectedVideo?.id ?? null}
           onBook={() => {
+            setHomeTab(null);
             if (bookPdfPath) handleShowPdf(bookPdfPath);
             setShowVideo(false);
           }}
           onVideo={(video) => {
+            setHomeTab(null);
             if (video.id !== selectedVideo?.id) handleVideoSelect(video);
             setShowVideo(true);
           }}
           onTabs={panelSwitch.showTabs && homeOwner ? () => openTabsFor(homeOwner, null) : undefined}
+          showingTab={!!homeTabView}
+          tabOptions={panelSwitch.showTabs ? homeTabOptions : []}
+          activeTabId={homeTab?.tabId ?? null}
+          onPickTab={(id) => {
+            if (homeOwner) openTabsFor(homeOwner, id);
+          }}
           onClose={panelSwitch.showClose ? handleHomeClose : undefined}
         />
       ) : null}
+      tabView={homeTabView}
       videoPlayer={practiceVideo}
       pdf={pdfPath ? { path: pdfPath, page: pdfPage, onPageChange: setPdfPage, version: pdfVersion, onFitToPageChange: setIsFitToPage } : null}
       sidebar={fitToPageMarkers}
@@ -3160,38 +3225,12 @@ export default function Home() {
           // Its tab list is local state seeded from owner.tabs at mount, so a
           // pick from another exercise's ♫ menu must mount a fresh dialog.
           key={tabsOwner.id}
-          owner={tabsOwner}
-          gpSongs={gpSongs.filter((g) =>
-            isVideoOwner(tabsOwner) ? g.bookVideoId === tabsOwner.id : g.trackId === tabsOwner.id
-          )}
+          {...tabViewProps(tabsOwner)}
           onClose={() => {
             setTabsOwner(null);
             setTabsInitialId(null);
-            if (tabsOnHome) {
-              homePanelOpenRef.current = false;
-              setTabsOnHome(false);
-              setHomeRefreshToken((n) => n + 1);
-            }
           }}
-          onTabCreate={(name, alphatex, tempo) => handleTabCreate(tabsOwner, name, alphatex, tempo)}
-          onTabUpdate={(tabId, updates) => {
-            const save = handleTabUpdate(tabsOwner, tabId, updates);
-            if (tabsOnHome) refreshHomeAfterSave(save);
-            return save;
-          }}
-          onTabDelete={(tabId) => handleTabDelete(tabsOwner, tabId)}
-          onGpImport={(files) => handleGpImportOnto(tabsOwner, files)}
-          onGpDelete={handleGpSongDelete}
-          onGpSectionsChange={handleGpSectionsChange}
-          onGpPatch={(id, patch) => {
-            const save = handleGpSongPatch(id, patch);
-            if (tabsOnHome) refreshHomeAfterSave(save);
-          }}
-          onSpeedLinkChange={(linked) => handleSpeedLinkToggle(tabsOwner, linked)}
-          onLinkedSpeed={(speed) => handleLinkedSpeed(tabsOwner, speed)}
           initialPracticeId={tabsInitialId}
-          dockStorageKey={tabsOnHome ? "tabEditorDockHome" : undefined}
-          defaultDock={tabsOnHome ? "right" : undefined}
         />
       )}
 
