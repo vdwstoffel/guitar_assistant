@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { createHoverIntent } from "@/lib/hoverIntent";
 import type { BreatherBars } from "@/lib/tabscore/breather";
+import { hoverMenuPosition, useHoverMenu } from "./useHoverMenu";
 
 const MENU_WIDTH = 224;
-const EDGE = 8;
 
 interface LoopButtonProps {
   /** "⟳ Repeat" in the Guitar Pro player, "⟳ Loop" in the tab editor. */
@@ -32,9 +30,7 @@ const CHOICES: { bars: BreatherBars; label: string; hint: string }[] = [
  * that opens on hover — the setting belongs to the loop, and a button of its
  * own beside it was one more thing in an already full toolbar.
  *
- * Hover-to-open like the player's ♫ tabs menu (same intent delays), opening
- * downwards because the toolbars sit at the top. Mouse only: a tap on a
- * touch screen emulates pointerenter and would open it under the toggle.
+ * Opens on hover, the way `useHoverMenu` describes.
  */
 export default function LoopButton({
   label,
@@ -45,48 +41,7 @@ export default function LoopButton({
   onBreatherChange,
   breathing = false,
 }: LoopButtonProps) {
-  const [open, setOpen] = useState(false);
-  const [buttonRect, setButtonRect] = useState<DOMRect | null>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const [intent] = useState(() => createHoverIntent(setOpen));
-
-  useEffect(() => () => intent.dispose(), [intent]);
-
-  // Anchor to the button while open; it can move on resize or scroll.
-  useEffect(() => {
-    if (!open) return;
-    const update = () => {
-      if (buttonRef.current) setButtonRect(buttonRef.current.getBoundingClientRect());
-    };
-    update();
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
-    return () => {
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
-    };
-  }, [open]);
-
-  // Escape closes the menu and nothing else — the editor binds Escape too
-  // (closing its note menu, clearing a selection), so it is caught in the
-  // capture phase and stopped there.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      intent.close();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, intent]);
-
-  const onPointerEnter = (e: React.PointerEvent) => {
-    if (e.pointerType === "mouse") intent.enter();
-  };
-  const onPointerLeave = (e: React.PointerEvent) => {
-    if (e.pointerType === "mouse") intent.leave();
-  };
+  const { open, rect: buttonRect, buttonRef, onPointerEnter, onPointerLeave, close } = useHoverMenu();
 
   return (
     <>
@@ -115,13 +70,7 @@ export default function LoopButton({
             aria-label="Between passes"
             onPointerEnter={onPointerEnter}
             onPointerLeave={onPointerLeave}
-            style={{
-              position: "fixed",
-              top: buttonRect.bottom + EDGE / 2,
-              left: Math.max(EDGE, Math.min(buttonRect.left, window.innerWidth - MENU_WIDTH - EDGE)),
-              width: MENU_WIDTH,
-              zIndex: 100,
-            }}
+            style={hoverMenuPosition(buttonRect, MENU_WIDTH)}
             className="rounded-lg bg-gray-800 border border-gray-700 shadow-xl p-1"
           >
             <div className="px-2 pt-1 pb-1.5 text-[11px] uppercase tracking-wide text-gray-400">
@@ -135,7 +84,7 @@ export default function LoopButton({
                 aria-checked={breatherBars === choice.bars}
                 onClick={() => {
                   onBreatherChange(choice.bars);
-                  intent.close();
+                  close();
                 }}
                 className="w-full flex items-start gap-2 px-2 py-1.5 rounded text-left hover:bg-gray-700 focus:bg-gray-700 focus:outline-none"
               >

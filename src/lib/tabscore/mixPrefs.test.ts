@@ -79,7 +79,15 @@ describe("subscribers", () => {
 
 describe("reading back what was stored", () => {
   it("round-trips through localStorage", async () => {
-    setMix({ volume: 0.4, metronome: 0.8, metronomeOn: true, countIn: true, previewNotes: false, breather: 0 });
+    setMix({
+      volume: 0.4,
+      metronome: 0.8,
+      metronomeOn: true,
+      countIn: true,
+      previewNotes: false,
+      breather: 0,
+      trainer: { step: 3, passes: 4 },
+    });
     const raw = localStorage.getItem(KEY)!;
     expect(JSON.parse(raw)).toEqual({
       volume: 0.4,
@@ -88,6 +96,7 @@ describe("reading back what was stored", () => {
       countIn: true,
       previewNotes: false,
       breather: 0,
+      trainer: { step: 3, passes: 4 },
     });
   });
 
@@ -241,6 +250,42 @@ describe("the breather", () => {
       const again = await freshModule();
       expect(again.getMix().breather).toBe(1);
     });
+  });
+});
+
+describe("the speed trainer", () => {
+  it("steps 2% with 2 passes by default, and for prefs saved before it existed", () => {
+    expect(DEFAULT_MIX.trainer).toEqual({ step: 2, passes: 2 });
+    installStorage();
+    localStorage.setItem(KEY, JSON.stringify({ volume: 0.5, metronome: 0.6, metronomeOn: true, countIn: true }));
+    return freshModule().then((mod) => {
+      expect(mod.getMix().trainer).toEqual({ step: 2, passes: 2 });
+    });
+  });
+
+  it("reads back what was chosen", () => {
+    installStorage();
+    localStorage.setItem(KEY, JSON.stringify({ ...DEFAULT_MIX, trainer: { step: 3, passes: 4 } }));
+    return freshModule().then((mod) => {
+      expect(mod.getMix().trainer).toEqual({ step: 3, passes: 4 });
+    });
+  });
+
+  it("reads junk as the defaults", () => {
+    installStorage();
+    localStorage.setItem(KEY, JSON.stringify({ ...DEFAULT_MIX, trainer: "junk" }));
+    return freshModule().then((mod) => {
+      expect(mod.getMix().trainer).toEqual({ step: 2, passes: 2 });
+    });
+  });
+
+  it("is one setting for every tab: set in the exercise scope, songs get it too", async () => {
+    installStorage();
+    const m = await freshModule();
+    m.setMix({ ...m.getMix("exercise"), trainer: { step: 1, passes: 3 } }, "exercise");
+    expect(m.getMix("song").trainer).toEqual({ step: 1, passes: 3 });
+    const again = await freshModule();
+    expect(again.getMix("exercise").trainer).toEqual({ step: 1, passes: 3 });
   });
 });
 

@@ -1,4 +1,5 @@
 import type { BreatherBars } from "./breather";
+import { DEFAULT_TRAINER, readTrainerSettings, type TrainerSettings } from "./speedTrainer";
 
 /**
  * The tab editor's listening preferences: how loud the score plays and
@@ -43,6 +44,12 @@ export interface MixPrefs {
    * saved. That stored 0 says nothing about a choice, so it is never read.
    */
   breather: BreatherBars;
+  /**
+   * The speed trainer's shape: the step either side of the tab's speed and
+   * the passes at each (see `speedTrainer.ts`). One setting for every tab,
+   * like the breather — how you like to drill, not a property of one tab.
+   */
+  trainer: TrainerSettings;
 }
 
 const KEY = "tabEditorMix";
@@ -54,6 +61,7 @@ export const DEFAULT_MIX: MixPrefs = {
   countIn: true,
   previewNotes: true,
   breather: 1,
+  trainer: DEFAULT_TRAINER,
 };
 
 function clamp01(value: unknown, fallback: number): number {
@@ -85,6 +93,7 @@ function loadMix(): MixPrefs {
       // Only a stored 0 is a deliberate No breather. Absent — including prefs
       // holding the first version's `breatherBars` — and junk are the default.
       breather: p.breather === 0 ? 0 : 1,
+      trainer: readTrainerSettings(p.trainer),
     };
   } catch {
     return DEFAULT_MIX;
@@ -117,7 +126,7 @@ const listeners = new Set<() => void>();
  * Which tab player is asking. Songs keep the click off by default, which
  * suits a long take; an exercise from a book is played slowly against the
  * click, so there it starts on, with the count-in. Everything else (volume,
- * click level, preview, breather) is shared between the two scopes.
+ * click level, preview, breather, trainer) is shared between the two scopes.
  */
 export type MixScope = "song" | "exercise";
 
@@ -187,7 +196,14 @@ export function setMix(next: MixPrefs, scope: MixScope = "song"): void {
   } else {
     const song = getMix("song");
     // The song's own click and count-in stay as they were.
-    cached = { ...song, volume: next.volume, metronome: next.metronome, previewNotes: next.previewNotes, breather: next.breather };
+    cached = {
+      ...song,
+      volume: next.volume,
+      metronome: next.metronome,
+      previewNotes: next.previewNotes,
+      breather: next.breather,
+      trainer: next.trainer,
+    };
     saveMix(cached);
     saveExerciseFlags({ metronomeOn: next.metronomeOn, countIn: next.countIn });
     cachedExercise = next;

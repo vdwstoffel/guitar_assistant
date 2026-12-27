@@ -69,6 +69,8 @@ import {
 } from "@/lib/soundBank";
 import SoundBankControl from "@/components/SoundBankControl";
 import LoopButton from "./LoopButton";
+import TrainerButton from "./TrainerButton";
+import type { TrainerState } from "@/lib/tabscore/speedTrainer";
 import {
   toggleRepeatStart,
   toggleRepeatEnd,
@@ -305,6 +307,9 @@ export default function TabEditor({
   const [looping, setLooping] = useState(false);
   // A breather between looped passes is under way (see ScoreCanvas).
   const [breathing, setBreathing] = useState(false);
+  // A speed-trainer run, while one is under way: its speed and pass. The
+  // tab's own speed (`speed`) never changes during one.
+  const [trainer, setTrainer] = useState<TrainerState | null>(null);
   // How loud the score and the click are: a listening preference kept in
   // localStorage, unlike the practice speed, which belongs to the tab. Read
   // through a store so the server's first render and the client's agree —
@@ -863,6 +868,17 @@ export default function TabEditor({
     scoreCanvasRef.current?.stop();
     containerRef.current?.focus();
   }, [cancelPreview]);
+
+  // The Trainer button: start a run around the tab's speed, or end the one
+  // under way. The bar of click before each pass uses the click's level
+  // even with the click and the count-in switched off.
+  const handleTrainerToggle = useCallback(() => {
+    setAnchor(null);
+    cancelPreview();
+    if (trainer) scoreCanvasRef.current?.stopTrainer();
+    else scoreCanvasRef.current?.startTrainer(mix.trainer, mix.metronome);
+    containerRef.current?.focus();
+  }, [trainer, mix.trainer, mix.metronome, cancelPreview, setAnchor]);
 
   // Dragging out a section leaves Loop as it is. It used to switch Loop on,
   // but Loop is only ever on because the player clicked it (asked for,
@@ -1565,7 +1581,9 @@ export default function TabEditor({
             onToggle={() => setLooping((prev) => !prev)}
             breatherBars={mix.breather}
             onBreatherChange={(breather) => updateMix({ breather })}
-            breathing={breathing}
+            // A run's waits between passes are breathers too; they are the
+            // trainer's, not the loop's.
+            breathing={breathing && !trainer}
           />
           {loopRange && (
             <span className="flex items-center gap-1 px-2 py-1 text-xs rounded bg-blue-900/60 border border-blue-700 text-blue-200">
@@ -1583,6 +1601,14 @@ export default function TabEditor({
               </button>
             </span>
           )}
+          <TrainerButton
+            speed={speed}
+            settings={mix.trainer}
+            onSettingsChange={(next) => updateMix({ trainer: next })}
+            running={trainer}
+            onToggle={handleTrainerToggle}
+            disabled={!parsed.ok}
+          />
         </div>
         <span className="w-px self-stretch bg-gray-700" aria-hidden />
         <ToolbarPopover
@@ -1909,6 +1935,7 @@ export default function TabEditor({
             countInVolume={countInVolumeOf(mix)}
             breatherBars={mix.breather}
             onBreathingChange={setBreathing}
+            onTrainerChange={setTrainer}
             soundBankUrl={soundBankById(soundBankId).url}
             onLoopChange={handleLoopChange}
             onCaretClick={handleCaretClick}

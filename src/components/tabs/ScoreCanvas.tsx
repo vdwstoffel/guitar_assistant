@@ -27,6 +27,7 @@ import type { StripMessage } from "@/lib/tabscore/barMessages";
 import BarStatusStrip from "./BarStatusStrip";
 import { onOwnScrollbar } from "./ownScrollbar";
 import { useAlphaTabPlayback, SCORE_SURFACE_CSS } from "@/components/gp/useAlphaTabPlayback";
+import type { TrainerSettings, TrainerState } from "@/lib/tabscore/speedTrainer";
 
 export interface ScoreCanvasProps {
   tex: string;
@@ -58,6 +59,8 @@ export interface ScoreCanvasProps {
   breatherBars?: number;
   /** A breather started or ended — for the toolbar's Breather button. */
   onBreathingChange?: (breathing: boolean) => void;
+  /** A speed-trainer run moved on to a new pass, or ended (null). */
+  onTrainerChange?: (state: TrainerState | null) => void;
   /**
    * Which sound bank the score plays with: a URL under `/soundfont/`. A
    * playback preference only — the written notes and their sounds' pitches
@@ -138,6 +141,10 @@ export interface ScoreCanvasHandle {
   stop(): void;
   /** Drop any drag-selected practice range. */
   clearLoop(): void;
+  /** Start a speed-trainer run around the current speed; see `useAlphaTabPlayback`. */
+  startTrainer(settings: TrainerSettings, clickVolume: number): void;
+  /** End a run, stopped and rewound. True when there was one. */
+  stopTrainer(): boolean;
   /**
    * Play the newest candidate beat that has something to sound, on the note
    * preview's own synth. Does nothing while the score is playing or counting
@@ -197,6 +204,7 @@ const ScoreCanvas = forwardRef<ScoreCanvasHandle, ScoreCanvasProps>(function Sco
     countInVolume,
     breatherBars,
     onBreathingChange,
+    onTrainerChange,
     soundBankUrl,
     onFinished,
     onLoopChange,
@@ -426,6 +434,7 @@ const ScoreCanvas = forwardRef<ScoreCanvasHandle, ScoreCanvasProps>(function Sco
     countInVolume,
     breatherBars,
     onBreathingChange: setBreathing,
+    onTrainerChange,
     onLoopChange,
     onClick: handleClick,
   });
@@ -896,6 +905,12 @@ const ScoreCanvas = forwardRef<ScoreCanvasHandle, ScoreCanvasProps>(function Sco
         }
       },
       clearLoop: () => playback.clearLoop(),
+      startTrainer: (settings: TrainerSettings, clickVolume: number) => {
+        // A preview still ringing would sound over the first bar of click.
+        previewSynthRef.current?.stop();
+        playback.startTrainer(settings, clickVolume);
+      },
+      stopTrainer: () => playback.stopTrainer(),
       stop: () => {
         playback.cancelBreather();
         try {

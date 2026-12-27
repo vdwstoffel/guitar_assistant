@@ -11,7 +11,7 @@ import {
   shouldApplySink,
   subscribeToAudioSinkChanges,
 } from "@/lib/audioSink";
-import { speedToRate } from "@/lib/playbackSpeed";
+import { clampPlaybackSpeed, speedToRate } from "@/lib/playbackSpeed";
 import {
   advanceClicks,
   buildClickTrack,
@@ -22,6 +22,14 @@ import {
 } from "@/lib/tabscore/clickTrack";
 import { alphaTabLoops, breatherWaitMs } from "@/lib/tabscore/breather";
 import { playedRange } from "@/lib/tabscore/playedRange";
+import {
+  nextPass,
+  runState,
+  startRun,
+  type TrainerRun,
+  type TrainerSettings,
+  type TrainerState,
+} from "@/lib/tabscore/speedTrainer";
 
 /** One tone for every beat: see `playClick`. */
 const CLICK_HZ = 800;
@@ -57,6 +65,8 @@ export interface PlaybackOptions {
   breatherBars?: number;
   /** A breather started or ended — the transport should read as playing meanwhile. */
   onBreathingChange?: (breathing: boolean) => void;
+  /** A speed-trainer run moved on to a new pass (its state), or ended (null). */
+  onTrainerChange?: (state: TrainerState | null) => void;
   /** A bar range was dragged out, or dropped. */
   onLoopChange?: (range: BarRange | null) => void;
   /**
@@ -87,22 +97,95 @@ export interface PlaybackHandle {
   /** Loop a bar range directly, as clicking a saved section does. */
   applyLoop(range: BarRange): void;
   /**
-   * Call the next pass off, if a breather is waiting to start one. True when
-   * there was one — Pause, Stop and Space then mean only that, and should
-   * not also reach alphaTab.
+   * Call the next pass off: a breather waiting to start one, or a whole
+   * speed-trainer run (which is stopped and rewound to the range's start, at
+   * the tab's own speed again). True when there was one — Pause, Stop and
+   * Space then mean only that, and should not also reach alphaTab.
    */
   cancelBreather(): boolean;
+  /**
+   * Start a speed-trainer run around the current speed (see
+   * `@/lib/tabscore/speedTrainer`): from the first bar of the current range,
+   * a bar of click at `clickVolume` before every pass. Replaces a run already
+   * going. Nothing it plays at reaches the caller's speed.
+   */
+  startTrainer(settings: TrainerSettings, clickVolume: number): void;
+  /**
+   * End a run: playback stops and rewinds to the range's start, at the tab's
+   * own speed. True when there was one.
+   */
+  stopTrainer(): boolean;
 }
 
 /**
  * A breather's state. It runs from the end of one pass until alphaTab
  * REPORTS the next one playing — not until play() is called, which reaches
  * the player a few milliseconds later, or the transport would flash Play in
- * between. `timer` is set while the silent bars are still being waited out.
+ * between. `pending` cancels the wait while it is still being waited out —
+ * the silent bars, then alphaTab drawing the rewound cursor — and is null
+ * once play() has been called.
  */
 interface Breather {
   active: boolean;
-  timer: ReturnType<typeof setTimeout> | null;
+  pending: (() => void) | null;
+}
+
+/**
+ * Animation frames to let pass before playing straight after a jump.
+ *
+ * alphaTab draws the cursor for a position it reports two animation frames
+ * later, and reads the player's state as it does (`_onPlayerPositionChanged`
+ * → beginInvoke → `_cursorUpdateBeat` → beginInvoke →
+ * `_internalCursorUpdateBeat`, verified against 1.8.1). A play() inside that
+ * window — the next pass after a breather or a trainer pass, a click to play
+ * — makes it read Playing and start the playing cursor's slide right at the
+ * start of the count-in, which reports no positions to correct it. The
+ * cursor then ran about a beat ahead through the count-in and the music
+ * caught up with it (the user's "purple bar moves forward", 2026-12-27).
+ * Three frames: the two it needs and one to spare.
+ */
+const CURSOR_FRAMES = 3;
+/** Frames do not run in a hidden tab, where the cursor is not seen anyway. */
+const CURSOR_BACKSTOP_MS = 250;
+
+/**
+ * Call `fn` once alphaTab has drawn the cursor for the position it last
+ * reported (see CURSOR_FRAMES). Returns a cancel.
+ */
+function afterCursorDrawn(fn: () => void): () => void {
+  let done = false;
+  let frame = 0;
+  const hasFrames = typeof requestAnimationFrame === "function";
+  const finish = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(backstop);
+    if (hasFrames) cancelAnimationFrame(frame);
+    fn();
+  };
+  const backstop = setTimeout(finish, CURSOR_BACKSTOP_MS);
+  const wait = (left: number) => {
+    frame = requestAnimationFrame(() => (left > 1 ? wait(left - 1) : finish()));
+  };
+  if (hasFrames) wait(CURSOR_FRAMES);
+  return () => {
+    done = true;
+    clearTimeout(backstop);
+    if (hasFrames) cancelAnimationFrame(frame);
+  };
+}
+
+/** The speed alphaTab should play at: a run's current pass, else the tab's own. */
+function effectiveSpeedOf(run: TrainerRun | null, speed: number | undefined): number | undefined {
+  return run ? run.speeds[run.index] : speed;
+}
+
+/**
+ * How loud the count-in is: a run always has one — the bar of click before
+ * each pass, whatever the Count-in toggle says — else the chosen level.
+ */
+function countInLevelOf(run: TrainerRun | null, countInVolume: number | undefined): number {
+  return run ? run.clickVolume : countInVolume ?? 0;
 }
 
 /**
@@ -115,8 +198,8 @@ function endBreather(
 ): boolean {
   const b = breatherRef.current;
   if (!b.active) return false;
-  if (b.timer !== null) clearTimeout(b.timer);
-  breatherRef.current = { active: false, timer: null };
+  b.pending?.();
+  breatherRef.current = { active: false, pending: null };
   notifyRef.current?.(false);
   return true;
 }
@@ -145,7 +228,11 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
   const breatherBarsRef = useRef(options.breatherBars);
   const onBreathingChangeRef = useRef(options.onBreathingChange);
   // The breather between repeated passes, while one is under way.
-  const breatherRef = useRef<Breather>({ active: false, timer: null });
+  const breatherRef = useRef<Breather>({ active: false, pending: null });
+  const onTrainerChangeRef = useRef(options.onTrainerChange);
+  // A speed-trainer run, while one is under way. It owns the rate, the
+  // looping and the count-in until it ends; the caller's speed is untouched.
+  const trainerRef = useRef<TrainerRun | null>(null);
   const onLoopChangeRef = useRef(options.onLoopChange);
   const onClickRef = useRef(options.onClick);
   const clickToPlayRef = useRef(options.clickToPlay);
@@ -161,6 +248,7 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
     countInVolumeRef.current = options.countInVolume;
     breatherBarsRef.current = options.breatherBars;
     onBreathingChangeRef.current = options.onBreathingChange;
+    onTrainerChangeRef.current = options.onTrainerChange;
     onLoopChangeRef.current = options.onLoopChange;
     onClickRef.current = options.onClick;
     clickToPlayRef.current = options.clickToPlay;
@@ -168,19 +256,22 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
 
   // The properties alphaTab holds itself, pushed whenever they change.
   useEffect(() => {
+    // A trainer run does its own repeating, and its waits between passes are
+    // breathers too, so Repeat and the breather setting have no say over it.
+    const run = trainerRef.current;
     // Repeat or the breather switched off while one was under way: there is
     // no next pass to wait for any more.
-    if (!options.looping || !((options.breatherBars ?? 0) > 0)) {
+    if (!run && (!options.looping || !((options.breatherBars ?? 0) > 0))) {
       endBreather(breatherRef, onBreathingChangeRef);
     }
     const api = apiRef.current;
     if (!api) return;
     try {
-      api.playbackSpeed = speedToRate(options.speed);
-      api.isLooping = alphaTabLoops(options.looping, options.breatherBars);
+      api.playbackSpeed = speedToRate(effectiveSpeedOf(run, options.speed));
+      api.isLooping = !run && alphaTabLoops(options.looping, options.breatherBars);
       if (options.volume !== undefined) api.masterVolume = options.volume;
       api.metronomeVolume = 0;
-      api.countInVolume = (options.countInVolume ?? 0) > 0 ? INAUDIBLE : 0;
+      api.countInVolume = countInLevelOf(run, options.countInVolume) > 0 ? INAUDIBLE : 0;
     } catch {
       /* ignore — the api may be mid-teardown */
     }
@@ -213,7 +304,7 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
   // unstable dependency that forced the caller's setup effect to tear
   // alphaTab down and rebuild it on every render. Refs are exempt from
   // exhaustive-deps, so the empty dependency list is honest.
-  return useMemo<PlaybackHandle>(() => {
+  const handle = useMemo<PlaybackHandle>(() => {
     /**
      * One click, every beat, with the downbeat louder — same tone, same decay,
      * only the gain differs, because two different tones are distracting to
@@ -259,7 +350,7 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
      */
     const applyClickVolumes = (api: any) => {
       api.metronomeVolume = 0;
-      api.countInVolume = (countInVolumeRef.current ?? 0) > 0 ? INAUDIBLE : 0;
+      api.countInVolume = countInLevelOf(trainerRef.current, countInVolumeRef.current) > 0 ? INAUDIBLE : 0;
     };
 
     /**
@@ -300,9 +391,9 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
      * tick to be delivered instead is what made the count-in uneven.
      */
     const scheduleCountIn = (midi: any) => {
-      const level = countInVolumeRef.current ?? 0;
+      const level = countInLevelOf(trainerRef.current, countInVolumeRef.current);
       if (level <= 0) return;
-      const rate = speedToRate(speedRef.current);
+      const rate = speedToRate(effectiveSpeedOf(trainerRef.current, speedRef.current));
       const spacing = (midi?.metronomeDurationInMilliseconds ?? 0) / 1000 / (rate || 1);
       const count = countInClicks(clickBarsRef.current, apiRef.current?.tickPosition ?? 0);
       for (let k = 0; k < count; k++) playClick(level, k === 0, k * spacing);
@@ -429,6 +520,97 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
     };
 
     /**
+     * Hold for `wait` ms, reading as playing, then start the next pass —
+     * once alphaTab has drawn the cursor back on the range's first bar (see
+     * CURSOR_FRAMES). Cancelled by endBreather.
+     */
+    const breatheThenPlay = (wait: number) => {
+      const api = apiRef.current;
+      if (!api) return;
+      endBreather(breatherRef, onBreathingChangeRef);
+      onBreathingChangeRef.current?.(true);
+      let cancelDraw: (() => void) | null = null;
+      const timer = setTimeout(() => {
+        cancelDraw = afterCursorDrawn(() => {
+          if (apiRef.current !== api || breatherRef.current.pending !== cancel) return;
+          // Still breathing until alphaTab says it is playing (state 1).
+          breatherRef.current = { active: true, pending: null };
+          try {
+            api.play();
+          } catch {
+            endBreather(breatherRef, onBreathingChangeRef);
+          }
+        });
+      }, wait);
+      const cancel = () => {
+        clearTimeout(timer);
+        cancelDraw?.();
+      };
+      breatherRef.current = { active: true, pending: cancel };
+    };
+
+    /** The player as the tab has it again: its own speed, looping and count-in. */
+    const restoreAfterRun = (api: any) => {
+      try {
+        api.playbackSpeed = speedToRate(speedRef.current);
+        api.isLooping = alphaTabLoops(loopingRef.current, breatherBarsRef.current);
+        applyClickVolumes(api);
+      } catch {
+        /* the api may be mid-teardown */
+      }
+    };
+
+    /** Set alphaTab up for the pass a run is on, and say so. */
+    const applyPass = (api: any, run: TrainerRun) => {
+      try {
+        api.playbackSpeed = speedToRate(run.speeds[run.index]);
+        api.isLooping = false;
+        applyClickVolumes(api);
+      } catch {
+        /* the api may be mid-teardown */
+      }
+      onTrainerChangeRef.current?.(runState(run));
+    };
+
+    const stopTrainer = (): boolean => {
+      if (!trainerRef.current) return false;
+      trainerRef.current = null;
+      endBreather(breatherRef, onBreathingChangeRef);
+      const api = apiRef.current;
+      if (api) {
+        try {
+          // Back to the range's first bar (AlphaSynth.stop seeks there).
+          api.stop();
+        } catch {
+          /* ignore */
+        }
+        restoreAfterRun(api);
+      }
+      onTrainerChangeRef.current?.(null);
+      return true;
+    };
+
+    const startTrainer = (settings: TrainerSettings, clickVolume: number) => {
+      const api = apiRef.current;
+      if (!api) return;
+      endBreather(breatherRef, onBreathingChangeRef);
+      const run = startRun(clampPlaybackSpeed(speedRef.current), settings, clickVolume);
+      trainerRef.current = run;
+      try {
+        // Whatever was playing, the run starts from the top of the range —
+        // played like a pass after a breather, so the transport reads as
+        // playing meanwhile and the cursor is drawn back there first.
+        api.stop();
+        applyPass(api, run);
+        breatheThenPlay(0);
+      } catch {
+        trainerRef.current = null;
+        restoreAfterRun(api);
+        onTrainerChangeRef.current?.(null);
+      }
+    };
+
+    /**
      * Ends a drag with whatever bars it last covered. Called from beatMouseUp
      * for a release over the score, and from the window listener for one that
      * lands anywhere else — alphaTab binds mouseup to its own canvas element,
@@ -451,6 +633,8 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
       }
       applyPlayedRange(range);
       loopBarsRef.current = range;
+      // A new range is a new thing to practise: any run ends, back at its top.
+      stopTrainer();
       onLoopChangeRef.current?.(range);
       return true;
     };
@@ -488,10 +672,21 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
         // and emits the same metronome events for it. There is no public flag
         // for the phase, so track it here: it ends as soon as the position
         // starts moving.
+        // Stopped mid-pass by something other than the run — an edit, whose
+        // re-render reloads the midi, and alphaTab stops playback to do it.
+        // The run ends there, as plain playback does, rather than staying lit
+        // over a stopped player for the next Play to be swallowed by. A pass
+        // ending stops too, and so does the run's own start, but both are
+        // followed by a breather that is already under way.
+        if (e.state === 0 && e.stopped && trainerRef.current && !breatherRef.current.active) {
+          trainerRef.current = null;
+          restoreAfterRun(api);
+          onTrainerChangeRef.current?.(null);
+        }
         if (e.state === 1) {
           // Play pressed during a breather: that is the next pass, now.
           endBreather(breatherRef, onBreathingChangeRef);
-          countingInRef.current = (countInVolumeRef.current ?? 0) > 0;
+          countingInRef.current = countInLevelOf(trainerRef.current, countInVolumeRef.current) > 0;
           countInScheduledRef.current = false;
           // The grid only exists once alphaTab has generated the midi, which
           // it certainly has by the time it plays.
@@ -507,29 +702,33 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
       // pass that ended with Repeat off: that is simply the end.
       api.playerFinished.on(() => {
         if (detached) return;
+        // A trainer run: on to its next pass at that pass's speed — whose
+        // count-in, always on during a run, is the bar of click between them
+        // — or, after the last, back to the tab as it was. alphaTab has
+        // already stopped and rewound to the range's start by itself.
+        const run = trainerRef.current;
+        if (run) {
+          const next = nextPass(run);
+          trainerRef.current = next;
+          if (next) {
+            applyPass(api, next);
+            breatheThenPlay(0);
+          } else {
+            restoreAfterRun(api);
+            onTrainerChangeRef.current?.(null);
+          }
+          return;
+        }
         const bars = breatherBarsRef.current ?? 0;
         if (!loopingRef.current || bars <= 0) return;
         const bar = restartBar();
-        const wait = breatherWaitMs({
+        breatheThenPlay(breatherWaitMs({
           barTicks: bar ? bar.end - bar.start : 0,
           tempo: bar?.tempoChanges?.[0]?.tempo ?? 0,
           bars,
           countIn: (countInVolumeRef.current ?? 0) > 0,
           speed: speedRef.current,
-        });
-        endBreather(breatherRef, onBreathingChangeRef);
-        onBreathingChangeRef.current?.(true);
-        const timer = setTimeout(() => {
-          if (detached || breatherRef.current.timer !== timer) return;
-          // Still breathing until alphaTab says it is playing (state 1 above).
-          breatherRef.current = { active: true, timer: null };
-          try {
-            api.play();
-          } catch {
-            endBreather(breatherRef, onBreathingChangeRef);
-          }
-        }, wait);
-        breatherRef.current = { active: true, timer };
+        }));
       });
 
       // The click, driven off the playhead rather than off alphaTab's own
@@ -660,12 +859,17 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
           }
           // A click while stopped starts playing from where it landed, the way
           // Songsterr does. Players only: a click in the editor edits.
+          // After the seek's cursor is drawn (see CURSOR_FRAMES), or it
+          // slides ahead through the count-in.
           if (clickToPlayRef.current && api.playerState === 0) {
-            try {
-              api.play(); // synth.PlayerState.Paused
-            } catch {
-              /* ignore */
-            }
+            afterCursorDrawn(() => {
+              if (apiRef.current !== api || api.playerState !== 0) return; // synth.PlayerState.Paused
+              try {
+                api.play();
+              } catch {
+                /* ignore */
+              }
+            });
           }
         }
         onClickRef.current?.();
@@ -681,6 +885,7 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
 
       return () => {
         detached = true;
+        trainerRef.current = null;
         endBreather(breatherRef, onBreathingChangeRef);
         unsubscribeSink();
         window.removeEventListener("mouseup", onWindowMouseUp);
@@ -695,6 +900,7 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
     return {
       attach,
       clearLoop: () => {
+        stopTrainer();
         loopBarsRef.current = null;
         try {
           apiRef.current?.clearPlaybackRangeHighlight();
@@ -705,13 +911,19 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
         onLoopChangeRef.current?.(null);
       },
       applyLoop: (range: BarRange) => {
+        stopTrainer();
         loopBarsRef.current = range;
         reapplyLoop();
       },
+      startTrainer,
+      stopTrainer,
       cancelBreather: () => {
+        // During a run every pass is the trainer's: calling the next one off
+        // ends the run, wherever it is.
+        if (trainerRef.current) return stopTrainer();
         // The silent bars were already over and the next pass's play() is on
         // its way to the player: stop it arriving as playback.
-        const inFlight = breatherRef.current.active && breatherRef.current.timer === null;
+        const inFlight = breatherRef.current.active && breatherRef.current.pending === null;
         const ended = endBreather(breatherRef, onBreathingChangeRef);
         if (inFlight) {
           try {
@@ -722,8 +934,17 @@ export function useAlphaTabPlayback(options: PlaybackOptions): PlaybackHandle {
         }
         return ended;
       },
-      };
+    };
   }, []);
+
+  // A speed chosen during a run — the speed control, a riff's own — ends it.
+  // The run's speeds never reach the caller, so any change here is theirs.
+  useEffect(() => {
+    const run = trainerRef.current;
+    if (run && clampPlaybackSpeed(options.speed) !== run.baseSpeed) handle.stopTrainer();
+  }, [options.speed, handle]);
+
+  return handle;
 }
 
 /** Applied by both players so a score looks the same in either. */

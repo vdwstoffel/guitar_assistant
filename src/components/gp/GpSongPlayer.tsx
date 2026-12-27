@@ -20,6 +20,8 @@ import PlaybackSpeedControl from "@/components/PlaybackSpeedControl";
 import PlaybackMixControl from "@/components/tabs/PlaybackMixControl";
 import SoundBankControl from "@/components/SoundBankControl";
 import LoopButton from "@/components/tabs/LoopButton";
+import TrainerButton from "@/components/tabs/TrainerButton";
+import type { TrainerState } from "@/lib/tabscore/speedTrainer";
 import {
   subscribeToSoundBankChanges,
   getSoundBankPreference,
@@ -378,6 +380,9 @@ export default function GpSongPlayer({
   // A breather between repeated passes is under way: alphaTab is stopped,
   // but the practice loop is still running, so the transport reads as playing.
   const [breathing, setBreathing] = useState(false);
+  // A speed-trainer run, while one is under way. The song's and the riff's
+  // own speeds (`speed`) never change during one.
+  const [trainer, setTrainer] = useState<TrainerState | null>(null);
 
   const playback = useAlphaTabPlayback({
     speed,
@@ -387,6 +392,7 @@ export default function GpSongPlayer({
     countInVolume: countInVolumeOf(mix),
     breatherBars: mix.breather,
     onBreathingChange: setBreathing,
+    onTrainerChange: setTrainer,
     clickToPlay: true,
     onLoopChange: (range) => {
       setDraggedRange(range);
@@ -566,12 +572,14 @@ export default function GpSongPlayer({
   const focusedSidePlayer = useFocusedPlayer();
   useEffect(() => {
     if (!shared || focusedSidePlayer !== "audio") return;
+    // No next pass either: a breather or a trainer run is called off.
+    if (playback.cancelBreather()) return;
     try {
       apiRef.current?.pause();
     } catch {
       /* the api may be mid-teardown */
     }
-  }, [shared, focusedSidePlayer]);
+  }, [shared, focusedSidePlayer, playback]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -856,7 +864,20 @@ export default function GpSongPlayer({
           onToggle={() => setLooping((prev) => !prev)}
           breatherBars={mix.breather}
           onBreatherChange={(breather) => updateMix({ breather })}
-          breathing={breathing}
+          // A run's waits between passes are breathers too; they are the
+          // trainer's, not Repeat's.
+          breathing={breathing && !trainer}
+        />
+        <TrainerButton
+          speed={speed}
+          settings={mix.trainer}
+          onSettingsChange={(next) => updateMix({ trainer: next })}
+          running={trainer}
+          onToggle={() => {
+            if (trainer) playback.stopTrainer();
+            else playback.startTrainer(mix.trainer, mix.metronome);
+          }}
+          disabled={!ready}
         />
         <PlaybackSpeedControl speed={speed} onChange={handleSpeedChange} />
         <SoundBankControl
