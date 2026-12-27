@@ -43,7 +43,7 @@ import { createHomeSelector } from "@/lib/practice/homeSelector";
 import { runHomeAction } from "@/lib/practice/homeActions";
 import type { CursorRef } from "@/lib/bookCursor";
 import type { PracticeBookCard } from "@/lib/practiceBooks";
-import type { PracticeItem } from "@/lib/homeSections";
+import { openTodayRow, type PracticeItem, type TodayRow } from "@/lib/homeSections";
 import BookVideoSwitch from "@/components/BookVideoSwitch";
 import type { PracticeTabRow } from "@/lib/practiceTabs";
 import AddRecordingButton from "@/components/gp/AddRecordingButton";
@@ -62,6 +62,7 @@ import Tools from "@/components/Tools";
 import CAGEDSystem from "@/components/CAGEDSystem";
 import SongsSection from "@/components/songs/SongsSection";
 import HomeView from "@/components/HomeView";
+import LeftToday from "@/components/home/LeftToday";
 import UploadModal from "@/components/UploadModal";
 import VideoPlayer from "@/components/VideoPlayer";
 import PracticeLayout from "@/components/practice/PracticeLayout";
@@ -315,6 +316,9 @@ export default function Home() {
     setTabsOwner(video);
   }, []);
   const [homeRefreshToken, setHomeRefreshToken] = useState(0);
+  // Home's rows for today (HomeView): the right side lists what's left while
+  // nothing is loaded. Null until the books have loaded.
+  const [homeTodayRows, setHomeTodayRows] = useState<TodayRow[] | null>(null);
   // Home: the tab shown in the practice panel, in place of the book or the
   // video (null shows those). Lessons opens tabs in its docked window.
   const [homeTab, setHomeTab] = useState<{ owner: TabOwner; tabId: string | null } | null>(null);
@@ -3035,6 +3039,12 @@ export default function Home() {
       pdf={pdfPath ? { path: pdfPath, page: pdfPage, onPageChange: setPdfPage, version: pdfVersion, onFitToPageChange: setIsFitToPage } : null}
       sidebar={fitToPageMarkers}
       emptyText={activeSection === 'home' ? "Pick a track to practise" : "Select a book with a PDF or jam track with sheets"}
+      empty={activeSection === 'home' && !homeOwner && !practiceItem && homeTodayRows?.length ? (
+        <LeftToday
+          rows={homeTodayRows}
+          onOpen={(row) => openTodayRow(row, { onSelect: handleHomeSelect, onGoToOther: handleHomeGoToOther })}
+        />
+      ) : null}
     />
   );
 
@@ -3065,6 +3075,7 @@ export default function Home() {
               onGoToTab={handleGoToTabFromHome}
               onOpenBook={handleHomeOpenBook}
               onGoToOther={handleHomeGoToOther}
+              onTodayRows={setHomeTodayRows}
             />
           }
           player={playerDock}

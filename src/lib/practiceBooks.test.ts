@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  entryLabel,
   shapePracticeBook,
+  type PracticeEntry,
   type PracticeSourceBook,
   type PracticeSourceTab,
   type PracticeSourceTrack,
@@ -143,5 +145,29 @@ describe("shapePracticeBook", () => {
     it("counts tabs, not recordings", () => {
       expect(shapePracticeBook(book())).toMatchObject({ completedCount: 1, totalCount: 3 });
     });
+
+    it("names a tab's chapter, and leaves it out for an uncategorized tab", () => {
+      const inChapter = book();
+      inChapter.chapters = [{ id: "c1", name: "The Left Hand", sortOrder: 0, tracks: [], videos: [] }];
+      inChapter.tracks[0].tabs = [tab("verse", 0, { name: "Verse", inProgress: true, chapterId: "c1" })];
+      expect(shapePracticeBook(inChapter).now?.chapter).toBe("The Left Hand");
+
+      const loose = book();
+      loose.chapters = [{ id: "c1", name: "The Left Hand", sortOrder: 0, tracks: [], videos: [] }];
+      loose.tracks[0].tabs = [tab("verse", 0, { name: "Verse", inProgress: true, chapterId: null })];
+      expect(shapePracticeBook(loose).now?.chapter).toBeUndefined();
+    });
+  });
+});
+
+describe("entryLabel", () => {
+  const entry: PracticeEntry = { kind: "tab", id: "x", title: "3", pdfPage: null, speed: 100, tabs: [], lastPracticed: null, trackId: "r" };
+
+  it("puts a tab's chapter before its name", () => {
+    expect(entryLabel({ ...entry, chapter: "The Left Hand" })).toBe("The Left Hand · 3");
+  });
+
+  it("is just the title without a chapter", () => {
+    expect(entryLabel(entry)).toBe("3");
   });
 });

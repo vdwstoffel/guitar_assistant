@@ -62,7 +62,7 @@ export async function GET() {
         author: { select: { name: true } },
         tracks: { where: { chapterId: null }, select: TRACK },
         videos: { where: { chapterId: null }, select: VIDEO },
-        chapters: { select: { id: true, sortOrder: true, tracks: { select: TRACK }, videos: { select: VIDEO } } },
+        chapters: { select: { id: true, name: true, sortOrder: true, tracks: { select: TRACK }, videos: { select: VIDEO } } },
       },
     });
 
@@ -84,6 +84,7 @@ export async function GET() {
         videos: b.videos.map(toVideo),
         chapters: b.chapters.map((ch) => ({
           id: ch.id,
+          name: ch.name,
           sortOrder: ch.sortOrder,
           tracks: ch.tracks.map(toTrack),
           videos: ch.videos.map(toVideo),

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { HomeSection } from "@/lib/homeSections";
+import type { HomeSection, TodayRow } from "@/lib/homeSections";
 import type { PracticeBookCard, PracticeEntry } from "@/lib/practiceBooks";
 import InProgressCard from "./InProgressCard";
 
@@ -136,6 +136,13 @@ describe("InProgressCard — every book open", () => {
     renderCard(sections(card({ now: { ...babylon, speed: 70 }, revise: { ...demons, speed: 85 } })));
     expect(screen.getByText("Babylon").closest("[data-row]")?.textContent).toContain("70%");
     expect(screen.getByText("Demon's Waltz").closest("[data-row]")?.textContent).toContain("85%");
+  });
+
+  it("shows a tab-book row's chapter before its name", () => {
+    const four: PracticeEntry = { kind: "tab", id: "t4", title: "4", chapter: "The Left Hand", pdfPage: 11, speed: 100, tabs: [], lastPracticed: null, trackId: "rec" };
+    renderCard(sections(card({ now: four, revise: null })));
+    const chapter = screen.getByText("The Left Hand ·", { exact: false });
+    expect(chapter.closest("button")?.textContent).toContain("The Left Hand · 4");
   });
 
   it("shows no speed for a recording at 100%", () => {
@@ -328,5 +335,35 @@ describe("InProgressCard — Other", () => {
     };
     renderCard([{ kind: "other", items: [jam] }], { isDoneToday: (d: string | null) => d === "today" });
     expect(screen.getByText("Black Sabbath jam").className).toContain("line-through");
+  });
+});
+
+describe("InProgressCard — what's left today", () => {
+  const demonsRow: TodayRow = { kind: "book", role: "revise", bookId: "book1", bookName: "Metal Rhythm Guitar Vol. 2", entry: demons, played: false };
+
+  it("counts what's left and offers Next, which opens that row", () => {
+    const onOpenToday = vi.fn();
+    renderCard(sections(card()), { today: { left: 3, next: demonsRow }, onOpenToday });
+    expect(screen.getByText("3 left today")).toBeTruthy();
+    const next = screen.getByRole("button", { name: "Next: Demon's Waltz" });
+    expect(next.textContent).toBe("Next: Demon's Waltz\u25B6\uFE0E");
+    fireEvent.click(next);
+    expect(onOpenToday).toHaveBeenCalledWith(demonsRow);
+  });
+
+  it("has no Next when the only row left is the one on screen", () => {
+    renderCard(sections(card()), { today: { left: 1, next: null }, onOpenToday: vi.fn() });
+    expect(screen.getByText("1 left today")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Next:/ })).toBeNull();
+  });
+
+  it("says when everything is played", () => {
+    renderCard(sections(card()), { today: { left: 0, next: null }, onOpenToday: vi.fn() });
+    expect(screen.getByText("All played today")).toBeTruthy();
+  });
+
+  it("says nothing when there is nothing to practise today", () => {
+    renderCard(sections(card()), { today: null });
+    expect(screen.queryByText(/left today|All played today/)).toBeNull();
   });
 });

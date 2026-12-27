@@ -60,6 +60,18 @@ describe("PracticePanel", () => {
     expect(screen.getByText("Pick a track to practise")).toBeTruthy();
   });
 
+  it("shows what it is given for the empty state instead of the hint", () => {
+    render(<PracticePanel switchBar={null} videoPlayer={null} pdf={null} sidebar={null} emptyText="Pick a track to practise" empty={<div>left today</div>} />);
+    expect(screen.getByText("left today")).toBeTruthy();
+    expect(screen.queryByText("Pick a track to practise")).toBeNull();
+  });
+
+  it("shows the book, not the empty state, when there is a page", () => {
+    render(<PracticePanel switchBar={null} videoPlayer={null} pdf={pdf} sidebar={null} emptyText="Nothing" empty={<div>left today</div>} />);
+    expect(screen.getByText("pdf:books/metal.pdf:64")).toBeTruthy();
+    expect(screen.queryByText("left today")).toBeNull();
+  });
+
   it("renders the switch bar over whichever is shown", () => {
     render(<PracticePanel switchBar={<div>Book | Video</div>} videoPlayer={null} pdf={null} sidebar={null} emptyText="Nothing" />);
     expect(screen.getByText("Book | Video")).toBeTruthy();

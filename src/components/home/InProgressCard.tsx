@@ -3,10 +3,11 @@
 import { useState } from "react";
 import type { CursorRef } from "@/lib/bookCursor";
 import { getBookCoverUrl } from "@/lib/covers";
-import type { HomeSection, PracticeItem } from "@/lib/homeSections";
+import { todayRowLabel, type HomeSection, type PracticeItem, type TodayRow } from "@/lib/homeSections";
 import type { PracticeBookCard, PracticeEntry } from "@/lib/practiceBooks";
 import { practiceTabRow, type PracticeTabRow } from "@/lib/practiceTabs";
 import TabChips from "@/components/tabs/TabChips";
+import RowTag from "./RowTag";
 
 export type { PracticeItem } from "@/lib/homeSections";
 
@@ -29,6 +30,10 @@ export interface InProgressCardProps {
   onOpenBook: (book: PracticeBookCard) => void;
   /** Jam tracks and YouTube videos still open in their own sections. */
   onGoToOther: (item: PracticeItem) => void;
+  /** How much of today's rows is left, and the one Next opens; null when nothing is in progress. */
+  today?: { left: number; next: TodayRow | null } | null;
+  /** Next: open that row, as a click on it in the list would. */
+  onOpenToday?: (row: TodayRow) => void;
 }
 
 const NOTE_PATH =
@@ -45,18 +50,21 @@ const refOf = (entry: { kind: CursorRef["kind"]; id: string }): CursorRef => ({ 
  * YouTube videos form one Other group that still opens their own pages.
  */
 export default function InProgressCard(props: InProgressCardProps) {
-  const { sections } = props;
+  const { sections, today, onOpenToday } = props;
   const hasBooks = sections.some((s) => s.kind === "book");
   if (sections.length === 0) return null;
 
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-gray-800 rounded-lg border border-gray-700 p-3">
-      <h2 className="mb-2 px-1 text-white font-medium flex items-center gap-2 shrink-0">
-        <svg className="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-        </svg>
-        In Progress
-      </h2>
+      <div className="mb-2 px-1 flex items-center gap-2 shrink-0">
+        <h2 className="text-white font-medium flex items-center gap-2 shrink-0">
+          <svg className="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+          In Progress
+        </h2>
+        {today && <TodayStatus left={today.left} next={today.next} onOpen={onOpenToday} />}
+      </div>
       <div className="overflow-y-auto min-h-0 flex-1 space-y-3">
         {sections.map((section) =>
           section.kind === "book" ? (
@@ -75,6 +83,32 @@ export default function InProgressCard(props: InProgressCardProps) {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The header's right side: how many of today's rows are left, and Next —
+ * the first of them not on screen. Next never moves on by itself.
+ */
+function TodayStatus({ left, next, onOpen }: { left: number; next: TodayRow | null; onOpen?: (row: TodayRow) => void }) {
+  if (left === 0) return <span className="ml-auto text-xs font-normal text-green-400">All played today</span>;
+  const label = next ? todayRowLabel(next) : "";
+  return (
+    <span className="ml-auto flex items-center gap-3 min-w-0 font-normal">
+      <span className="text-xs text-gray-400 tabular-nums shrink-0">{left} left today</span>
+      {next && (
+        <button
+          onClick={() => onOpen?.(next)}
+          title={`Next: ${label}`}
+          className="flex items-center gap-1 min-w-0 px-2.5 py-1 rounded text-xs text-white bg-blue-600 hover:bg-blue-500"
+        >
+          <span className="shrink-0">Next:</span>{" "}
+          <span className="truncate max-w-[20rem]">{label}</span>
+          {/* U+FE0E: the plain triangle, not the emoji. */}
+          <span className="shrink-0" aria-hidden>{"\u25B6\uFE0E"}</span>
+        </button>
+      )}
+    </span>
   );
 }
 
@@ -144,26 +178,13 @@ function BookBlock({ book, isSelected, liveSpeed, isDoneToday, onSelect, onDone,
           />
         ) : (
           <div className="flex items-center gap-2.5 px-2 py-1.5">
-            <Tag role="now" />
+            <RowTag role="now" />
             <span className={`text-sm flex-1 ${book.complete ? "text-green-400" : "text-gray-500"}`}>{statusText(book)}</span>
             {book.startTarget && <StartButton title={book.startTarget.title} onStart={() => onStart(book.id, refOf(book.startTarget!))} />}
           </div>
         )}
       </div>
     </section>
-  );
-}
-
-/** The REVISE / NOW label in front of a row; fixed width, so the titles line up across books. */
-function Tag({ role, muted = false }: { role: "revise" | "now"; muted?: boolean }) {
-  return (
-    <span
-      className={`text-[10px] uppercase tracking-wide w-14 text-center py-0.5 rounded shrink-0 ${
-        role === "now" ? "bg-blue-900/60 text-blue-200" : "bg-gray-700 text-gray-200"
-      } ${muted ? "opacity-50" : ""}`}
-    >
-      {role === "now" ? "Now" : "Revise"}
-    </span>
   );
 }
 
@@ -234,8 +255,11 @@ function EntryRow({
       }`}
     >
       <button onClick={onSelect} className={`${LINE} gap-2.5 shrink-0 max-w-[50%] min-w-0 text-left`}>
-        <Tag role={role} muted={playedToday} />
-        <span className={`text-sm truncate min-w-0 ${titleColour}`}>{entry.title}</span>
+        <RowTag role={role} muted={playedToday} />
+        <span className={`text-sm truncate min-w-0 ${titleColour}`}>
+          {entry.chapter && <span className="text-gray-500">{entry.chapter} · </span>}
+          {entry.title}
+        </span>
         {speed !== 100 && (
           <span className="text-[11px] text-amber-400 tabular-nums shrink-0" title={`The ${entry.kind === "video" ? "video" : entry.kind === "tab" ? "tab" : "recording"} plays at ${speed}%`}>
             {speed}%

@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { otherPracticeItems, rankHomeSections, type PracticeItem } from "@/lib/homeSections";
+import { daySections, nextTodayRow, openTodayRow, otherPracticeItems, rankHomeSections, todayRows, type PracticeItem, type TodayRow } from "@/lib/homeSections";
 import { PRACTICE_PLAYED_EVENT } from "@/lib/metrics/playedEvent";
 import type { PracticeBookCard } from "@/lib/practiceBooks";
 import { isToday } from "@/lib/relativeDate";
 import InProgressCard, { type InProgressCardProps } from "./home/InProgressCard";
 
-interface HomeViewProps extends Omit<InProgressCardProps, "sections" | "isDoneToday"> {
+interface HomeViewProps extends Omit<InProgressCardProps, "sections" | "isDoneToday" | "today" | "onOpenToday"> {
   /** Bumped after anything that changes the list: Done, Start, a tab closed. */
   refreshToken: number;
+  /** Today's rows for the empty right side; null until the books have loaded once. */
+  onTodayRows?: (rows: TodayRow[] | null) => void;
 }
 
 const isDoneToday = (lastPracticed: string | null) => (lastPracticed ? isToday(lastPracticed) : false);
@@ -20,12 +22,14 @@ const isDoneToday = (lastPracticed: string | null) => (lastPracticed ? isToday(l
  * the left column of the practice frame; picking an exercise loads it into
  * the player and the panel beside it.
  */
-export default function HomeView({ refreshToken, ...cardProps }: HomeViewProps) {
+export default function HomeView({ refreshToken, onTodayRows, ...cardProps }: HomeViewProps) {
   const [books, setBooks] = useState<PracticeBookCard[]>([]);
   const [items, setItems] = useState<PracticeItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   // Set when the books could not be fetched, so an outage never reads as "no books".
   const [loadFailed, setLoadFailed] = useState(false);
+  // Until the books have answered once, nothing may read as "All played today".
+  const [booksLoaded, setBooksLoaded] = useState(false);
   // Bumped when a play is recorded, so a row just played greys out without
   // waiting for the next Mark complete, Start or reload.
   const [playedTick, setPlayedTick] = useState(0);
@@ -46,7 +50,10 @@ export default function HomeView({ refreshToken, ...cardProps }: HomeViewProps) 
           itemsRes.ok ? itemsRes.json() : null,
         ]);
         if (cancelled) return;
-        if (booksJson) setBooks(booksJson);
+        if (booksJson) {
+          setBooks(booksJson);
+          setBooksLoaded(true);
+        }
         if (itemsJson) setItems(itemsJson);
         setLoadFailed(!booksJson);
       } catch {
@@ -63,6 +70,16 @@ export default function HomeView({ refreshToken, ...cardProps }: HomeViewProps) 
   }, [refreshToken, playedTick]);
 
   const sections = useMemo(() => rankHomeSections(books, otherPracticeItems(items), isDoneToday), [books, items]);
+  // Every book's Revise and Now, then Other: what the header counts and Next
+  // steps through. In the day's fixed order, not the list's, so finishing a
+  // book (which moves it down the list) doesn't send Next back to the top.
+  const rows = useMemo(() => todayRows(daySections(books, otherPracticeItems(items)), isDoneToday), [books, items]);
+  useEffect(() => {
+    onTodayRows?.(booksLoaded ? rows : null);
+  }, [booksLoaded, rows, onTodayRows]);
+  const today = rows.length
+    ? { left: rows.filter((r) => !r.played).length, next: nextTodayRow(rows, cardProps.isSelected) }
+    : null;
 
   return (
     <div className="h-full overflow-hidden bg-gray-900 p-4 flex flex-col">
@@ -80,7 +97,13 @@ export default function HomeView({ refreshToken, ...cardProps }: HomeViewProps) 
             </p>
           )}
           {sections.length > 0 ? (
-            <InProgressCard sections={sections} isDoneToday={isDoneToday} {...cardProps} />
+            <InProgressCard
+              sections={sections}
+              isDoneToday={isDoneToday}
+              today={today}
+              onOpenToday={(row) => openTodayRow(row, cardProps)}
+              {...cardProps}
+            />
           ) : (
             !loadFailed && <p className="text-sm text-gray-500 p-4">Mark a book In Progress in Lessons and it shows up here.</p>
           )}

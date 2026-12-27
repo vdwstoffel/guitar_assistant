@@ -18,10 +18,12 @@ interface PracticePanelProps {
   /** The markers column beside the page in fit-to-page mode. */
   sidebar: ReactNode | null;
   emptyText: string;
+  /** What to show instead of the hint when there is nothing else (Home: what's left today). */
+  empty?: ReactNode | null;
 }
 
-/** The right-hand practice panel: a tab (Home), else the lesson video, else the book's page, else a hint. */
-export default function PracticePanel({ switchBar, tabView = null, videoPlayer, pdf, sidebar, emptyText }: PracticePanelProps) {
+/** The right-hand practice panel: a tab (Home), else the lesson video, else the book's page, else `empty` or a hint. */
+export default function PracticePanel({ switchBar, tabView = null, videoPlayer, pdf, sidebar, emptyText, empty = null }: PracticePanelProps) {
   return (
     <>
       {switchBar}
@@ -49,6 +51,8 @@ export default function PracticePanel({ switchBar, tabView = null, videoPlayer, 
             <div className="w-64 border-l border-gray-700 bg-gray-900 flex flex-col overflow-hidden">{sidebar}</div>
           )}
         </div>
+      ) : empty ? (
+        empty
       ) : (
         <div className="h-full flex items-center justify-center bg-gray-900 text-gray-500">
           <div className="text-center">

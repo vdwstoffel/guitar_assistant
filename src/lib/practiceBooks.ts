@@ -29,6 +29,13 @@ export interface PracticeEntry {
   lastPracticed: string | null;
   /** A tab entry's recording (its tab plays beside it); null for a track or video. */
   trackId: string | null;
+  /** A tab book's exercise: the chapter it is listed under, when it has one. */
+  chapter?: string;
+}
+
+/** A row's name as Home writes it: a tab book's exercise behind its chapter ("The Left Hand · 3"). */
+export function entryLabel(entry: PracticeEntry): string {
+  return entry.chapter ? `${entry.chapter} · ${entry.title}` : entry.title;
 }
 
 export interface PracticeBookCard {
@@ -81,7 +88,7 @@ export interface PracticeSourceBook {
   authorName: string;
   coverPath: string | null;
   firstTrackPath: string | null;
-  chapters: { id?: string; sortOrder: number; tracks: PracticeSourceTrack[]; videos: PracticeSourceVideo[] }[];
+  chapters: { id?: string; name?: string; sortOrder: number; tracks: PracticeSourceTrack[]; videos: PracticeSourceVideo[] }[];
   tracks: PracticeSourceTrack[];
   videos: PracticeSourceVideo[];
   practiseFromTabs: boolean;
@@ -102,6 +109,7 @@ export function shapePracticeBook(src: PracticeSourceBook): PracticeBookCard {
   const tracks = new Map([...src.tracks, ...src.chapters.flatMap((ch) => ch.tracks)].map((t) => [t.id, t]));
   const videos = new Map([...src.videos, ...src.chapters.flatMap((ch) => ch.videos)].map((v) => [v.id, v]));
 
+  const chapterNames = new Map(src.chapters.flatMap((ch) => (ch.id && ch.name ? [[ch.id, ch.name] as const] : [])));
   const tabOwners = new Map<string, { tab: PracticeSourceTab; track: PracticeSourceTrack }>();
   if (src.practiseFromTabs) for (const t of tracks.values()) for (const tab of t.tabs) tabOwners.set(tab.id, { tab, track: t });
 
@@ -109,10 +117,12 @@ export function shapePracticeBook(src: PracticeSourceBook): PracticeBookCard {
     if (!item) return null;
     if (item.kind === "tab") {
       const { tab, track } = tabOwners.get(item.id)!;
+      const chapter = tab.chapterId ? chapterNames.get(tab.chapterId) : undefined;
       return {
         kind: "tab", id: tab.id, title: tab.name, pdfPage: tab.pdfPage ?? track.pdfPage,
         speed: clampPlaybackSpeed(tab.playbackSpeed), tabs: [],
         lastPracticed: iso(tab.lastPlayedAt), trackId: track.id,
+        ...(chapter ? { chapter } : {}),
       };
     }
     if (item.kind === "track") {
