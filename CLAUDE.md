@@ -112,7 +112,7 @@ cp prisma/guitar_assistant.db.backup prisma/guitar_assistant.db
 ```
 
 ## Documentation
-When adding new features, check if they should be documented in [README.md](README.md). Update the Features section or add new sections as appropriate.
+When adding new features, check if they should be documented in [README.md](README.md). Update the Features section or add new sections as appropriate. Keep it short: one bullet per feature, a sentence or two saying what it does. Leave out edge cases, keyboard details and how it works inside; the README was trimmed from ~8,000 words to ~1,200 in Dec 2026 for that reason.
 
 ## Task Cleanup
 When a feature or task is fully implemented, delete the corresponding file from `tasks/` or `tasks/features/`. Do not leave completed task files around.
