@@ -18,8 +18,9 @@ import {
   freshBookDetail,
   freshTrack,
   freshVideo,
-  homeSelection,
-  isSelectedRef,
+  chipSelection,
+  isOnScreenRef,
+  recordingShown,
   resolveHomeTab,
   tabsOpenInPanel,
   withHomeTabOwner,
@@ -296,6 +297,9 @@ export default function Home() {
   // A tab book's exercise opened last (its tab): its row is highlighted, as
   // the playing recording's is. Opening one never loads the recording.
   const [activeTabItemId, setActiveTabItemId] = useState<string | null>(null);
+  // Home: a track whose tab a chip opened. Its row is highlighted and the
+  // panel's Tab follows it, but its recording is not loaded — the row does that.
+  const [homeChipTrackId, setHomeChipTrackId] = useState<string | null>(null);
   // Both kinds, because the ♫ badge is the only thing on screen saying an
   // exercise has tabs at all, and an import alone used to leave it at 0.
   const currentTabRows = useMemo(
@@ -1063,6 +1067,7 @@ export default function Home() {
     // Another exercise (or none) goes back to its book or video.
     setHomeTab(null);
     setActiveTabItemId(null);
+    setHomeChipTrackId(null);
     setSelectedBookDetail(book);
     setCurrentTrack(selection.track);
     setCurrentAuthorId(selection.track && book ? book.authorId : null);
@@ -1123,10 +1128,11 @@ export default function Home() {
     runHomeAction(postHomeAction("/api/practice/start", ref), () => refreshHomeBook(bookId));
 
   // A tab book's row is selected while its tab is the one opened last; the
-  // recording it belongs to is never loaded by it.
+  // recording it belongs to is never loaded by it. A track's row is, too,
+  // while a chip's tab of it is on screen without its recording.
   const homeIsSelected = useCallback(
-    (ref: CursorRef) => (ref.kind === "tab" ? activeTabItemId === ref.id : isSelectedRef(currentTrack, selectedVideo, ref)),
-    [currentTrack, selectedVideo, activeTabItemId],
+    (ref: CursorRef) => (ref.kind === "tab" ? activeTabItemId === ref.id : isOnScreenRef(currentTrack, selectedVideo, homeChipTrackId, ref)),
+    [currentTrack, selectedVideo, activeTabItemId, homeChipTrackId],
   );
   // The loaded exercise's row follows the player's speed as it changes. A
   // tab's speed is its own, not the player's.
@@ -1217,11 +1223,13 @@ export default function Home() {
       const book = await fetchBookForHome(bookId);
       const owner: TabOwner | undefined = ref.kind === "video" ? findVideoInBook(book, ref.id) : findTrackInBook(book, ref.id);
       if (!owner || !request.isLatest()) return;
-      // Like clicking its row: an exercise not loaded yet loads (recording,
-      // book behind the tab). One already loaded keeps its page and playback.
-      if (!isSelectedRef(currentTrack, selectedVideo, ref)) {
-        const selection = homeSelection(book, ref);
+      // An exercise already on screen keeps its page and playback. Else a
+      // track's recording stays unloaded (the player folds away, the book
+      // waits behind the tab) and a video loads under it (chipSelection).
+      if (!isOnScreenRef(currentTrack, selectedVideo, homeChipTrackId, ref)) {
+        const selection = chipSelection(book, ref);
         if (selection) applyPracticeSelection(selection, book);
+        if (ref.kind === "track") setHomeChipTrackId(ref.id);
       }
       openTabsFor(owner, initialTabId ? { kind: "tab", id: initialTabId } : { kind: "target" });
     } catch (error) {
@@ -2814,8 +2822,10 @@ export default function Home() {
   );
   // On Home a track's own source video comes first (lib/practice/practiceSelection);
   // Lessons keeps choosing as it always has.
+  // Home: the track a chip opened the tab of, its recording not loaded.
+  const homeChipTrack = homeChipTrackId && selectedBookDetail ? findTrackInBook(selectedBookDetail, homeChipTrackId) ?? null : null;
   const videoPreferenceId = activeSection === 'home'
-    ? preferredVideoId(selectedVideo, currentTrack)
+    ? preferredVideoId(selectedVideo, currentTrack ?? homeChipTrack)
     : selectedVideo?.id ?? null;
   const videoToOpen = useMemo(
     () => videoForPage(bookVideos, pdfPage, videoPreferenceId),
@@ -2839,13 +2849,19 @@ export default function Home() {
   // book is open, Home always does.
   const practicePanelShown = activeSection === 'home' || !!selectedBookId;
   // The exercise on Home whose tabs the panel's ♫ Tab and picker open: a tab
-  // book's item opened last (its recording, never loaded), else the one loaded.
-  const homeOwner: TabOwner | null = panelTabOwner(selectedBookDetail, activeTabItemId, currentTrack ?? selectedVideo);
+  // book's item opened last (its recording, never loaded), else the one loaded,
+  // else the track a chip opened the tab of.
+  const homeOwner: TabOwner | null = panelTabOwner(selectedBookDetail, activeTabItemId, currentTrack ?? selectedVideo ?? homeChipTrack);
   const panelSwitch = panelControls(activeSection, !!homeOwner, showBookVideoSwitch);
+  // On Home a tab can fill the panel. The recording then folds away with its
+  // markers, paused, and comes back with Book (recordingShown).
+  const homeShowsTab = activeSection === 'home' && !!homeTab;
+  const recordingVisible = recordingShown(!!practiceItem, homeShowsTab);
   const playerDock = (
-    <PlayerDock open={!!practiceItem}>
+    <PlayerDock open={recordingVisible}>
       <BottomPlayer
         track={currentTrack || currentJamTrack}
+        active={!homeShowsTab}
         onMarkerAdd={stableOnMarkerAdd}
         onMarkerUpdate={stableOnMarkerUpdate}
         onMarkerRename={stableOnMarkerRename}
@@ -2889,10 +2905,7 @@ export default function Home() {
   const fitToPageMarkers = isFitToPage && practiceItem && markerBarState && markerBarState.showMarkers ? (
     <MarkersBarFromState state={markerBarState} markers={practiceItem.markers} layout="vertical" visible={true} {...markersBarHandlers} />
   ) : null;
-  // On Home a tab can fill the panel, hiding the column beside the page: then
-  // the markers go full width again.
-  const homeShowsTab = activeSection === 'home' && !!homeTab;
-  const fullWidthMarkers = practiceItem && markerBarState && !(isFitToPage && pdfPath && practicePanelShown && !homeShowsTab) ? (
+  const fullWidthMarkers = practiceItem && recordingVisible && markerBarState && !(isFitToPage && pdfPath && practicePanelShown) ? (
     <MarkersBarFromState state={markerBarState} markers={practiceItem.markers} visible={markerBarState.showMarkers} {...markersBarHandlers} />
   ) : null;
   const practiceVideo = selectedVideo && showVideo ? (
@@ -2994,8 +3007,12 @@ export default function Home() {
           }}
           onVideo={(video) => {
             setHomeTab(null);
-            // On Home the video is now the exercise: a tab book's item is put away.
-            if (activeSection === 'home') setActiveTabItemId(null);
+            // On Home the video is now the exercise: a tab book's item, or a
+            // chip's track, is put away.
+            if (activeSection === 'home') {
+              setActiveTabItemId(null);
+              setHomeChipTrackId(null);
+            }
             if (video.id !== selectedVideo?.id) handleVideoSelect(video);
             setShowVideo(true);
           }}

@@ -89,6 +89,36 @@ export function isSelectedRef(track: Track | null, video: BookVideo | null, ref:
   return video?.id === ref.id;
 }
 
+/**
+ * A tab chip on Home whose exercise isn't on screen yet: what comes with its
+ * tab. A track's recording does not load (user, 2026-12-27: the player
+ * popping up for a tab was unwanted) — like a tab book's item, whatever was
+ * loaded is put away and the book waits behind the tab at the track's page;
+ * the row loads the recording. A video loads, paused under the tab, as its
+ * row would: it is in the panel, not the player.
+ */
+export function chipSelection(book: Book, ref: CursorRef): PracticeSelection | null {
+  if (ref.kind !== "track") return homeSelection(book, ref);
+  const track = findTrackInBook(book, ref.id);
+  if (!track) return null;
+  return { track: null, video: null, showVideo: false, pdfPath: book.pdfPath, pdfPage: track.pdfPage ?? 1 };
+}
+
+/** Whether a Home row's exercise is on screen: loaded, or a track whose tab a chip opened without its recording. */
+export function isOnScreenRef(track: Track | null, video: BookVideo | null, chipTrackId: string | null, ref: CursorRef): boolean {
+  return isSelectedRef(track, video, ref) || (ref.kind === "track" && ref.id === chipTrackId);
+}
+
+/**
+ * Whether the recording's player, and its markers bar, are on screen. A tab
+ * filling Home's panel hides them, even the same exercise's (user,
+ * 2026-12-27: the tab shows on its own). The recording stays loaded, paused,
+ * and comes back with Book — as a video waits under a tab for Video.
+ */
+export function recordingShown(loaded: boolean, tabInPanel: boolean): boolean {
+  return loaded && !tabInPanel;
+}
+
 /** Nothing loaded: the practice frame empties and the player folds away. */
 export function closedSelection(): PracticeSelection {
   return { track: null, video: null, showVideo: false, pdfPath: null, pdfPage: 1 };

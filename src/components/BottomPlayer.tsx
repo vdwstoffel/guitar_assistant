@@ -53,6 +53,12 @@ const NO_TAB_ROWS: TrackTabRow[] = [];
 
 interface BottomPlayerProps {
   track: Track | JamTrack | null;
+  /**
+   * False while the player is kept mounted but folded away (a tab fills
+   * Home's panel): it pauses, ignores the keyboard, and keeps its place for
+   * when it is shown again.
+   */
+  active?: boolean;
   onMarkerAdd: (trackId: string, name: string, timestamp: number) => void;
   onMarkerUpdate: (markerId: string, timestamp: number) => void;
   onMarkerRename: (markerId: string, name: string) => void;
@@ -83,6 +89,7 @@ interface BottomPlayerProps {
 
 function BottomPlayer({
   track,
+  active = true,
   onMarkerAdd,
   onMarkerUpdate,
   onMarkerRename,
@@ -990,6 +997,14 @@ function BottomPlayer({
     if (wavesurferRef.current?.isPlaying()) wavesurferRef.current.pause();
   }, [focusedSidePlayer, tabPlayerPresent]);
 
+  // Folded away (a tab fills Home's panel): paused, like a video under a tab.
+  // The keyboard handler reads activeRef, so Space can't start it unseen.
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+    if (!active && wavesurferRef.current?.isPlaying()) wavesurferRef.current.pause();
+  }, [active]);
+
   const togglePlay = async () => {
     if (!wavesurferRef.current || !duration) return;
 
@@ -1048,7 +1063,8 @@ function BottomPlayer({
       setCurrentCountInBeat(0);
     }
 
-    wavesurferRef.current?.play();
+    // Folded away during the count-in: stay paused.
+    if (activeRef.current) wavesurferRef.current?.play();
   }, [duration, isCountingIn, track?.tempo, track?.timeSignature, volume]);
 
   // Keep refs in sync for use in WaveSurfer event callbacks
@@ -1171,8 +1187,8 @@ function BottomPlayer({
       setIsCountingIn(false);
       setCurrentCountInBeat(0);
 
-      // Start playback after count-in
-      wavesurferRef.current?.play();
+      // Start playback after count-in, unless folded away meanwhile.
+      if (activeRef.current) wavesurferRef.current?.play();
     } else {
       // Fallback to seconds-based lead-in
       const startTime = Math.max(0, timestamp - leadIn);
@@ -1237,6 +1253,7 @@ function BottomPlayer({
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
       }
+      if (!activeRef.current) return;
       // Space and the rest are not unconditionally this player's. Something
       // opened OVER the page — the tab editor — takes them outright, and a
       // Guitar Pro tab shown BESIDE this player takes them while it is the

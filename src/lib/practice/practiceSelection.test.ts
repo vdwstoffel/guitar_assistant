@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Book, BookVideo, Chapter, Track } from "@/types";
 import {
+  chipSelection,
   closedSelection,
+  isOnScreenRef,
+  recordingShown,
   findTrackInBook,
   findVideoInBook,
   freshBookDetail,
@@ -84,6 +87,48 @@ describe("isSelectedRef", () => {
 
   it("keeps a track's row selected while its source video is on screen", () => {
     expect(isSelectedRef(null, video("v", { extractedTrackId: "t" }), { kind: "track", id: "t" })).toBe(true);
+  });
+});
+
+describe("chipSelection", () => {
+  it("a track's chip loads no recording: the book opens at the track's page behind the tab", () => {
+    expect(chipSelection(book, { kind: "track", id: "babylon" })).toEqual({
+      track: null, video: null, showVideo: false, pdfPath: "books/bmg.pdf", pdfPage: 64,
+    });
+    expect(chipSelection(book, { kind: "track", id: "loose" })?.pdfPage).toBe(1);
+  });
+
+  it("a video's chip loads the video, as its row does (it waits under the tab)", () => {
+    expect(chipSelection(book, { kind: "video", id: "v-loose" })).toEqual(homeSelection(book, { kind: "video", id: "v-loose" }));
+  });
+
+  it("is null for an item the book does not have", () => {
+    expect(chipSelection(book, { kind: "track", id: "gone" })).toBeNull();
+  });
+});
+
+describe("isOnScreenRef", () => {
+  it("a loaded exercise is on screen, as isSelectedRef says", () => {
+    expect(isOnScreenRef(track("t"), null, null, { kind: "track", id: "t" })).toBe(true);
+    expect(isOnScreenRef(null, video("v"), null, { kind: "video", id: "v" })).toBe(true);
+    expect(isOnScreenRef(null, null, null, { kind: "track", id: "t" })).toBe(false);
+  });
+
+  it("so is a track whose tab a chip opened, though its recording isn't loaded", () => {
+    expect(isOnScreenRef(null, null, "t", { kind: "track", id: "t" })).toBe(true);
+    expect(isOnScreenRef(null, null, "t", { kind: "track", id: "other" })).toBe(false);
+    expect(isOnScreenRef(null, null, "t", { kind: "video", id: "t" })).toBe(false);
+  });
+});
+
+describe("recordingShown", () => {
+  it("shows a loaded recording's player", () => {
+    expect(recordingShown(true, false)).toBe(true);
+    expect(recordingShown(false, false)).toBe(false);
+  });
+
+  it("hides it while a tab fills Home's panel, even the same exercise's", () => {
+    expect(recordingShown(true, true)).toBe(false);
   });
 });
 
