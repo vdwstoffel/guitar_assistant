@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { practiceTabRefs, practiceTabRow, type PracticeTabRef } from "./practiceTabs";
+import { chipLabel, practiceTabRefs, practiceTabRow, type PracticeTabRef } from "./practiceTabs";
 
 describe("practiceTabRefs", () => {
   it("lists scored tabs by sortOrder, then imports by arrival", () => {
@@ -53,5 +53,32 @@ describe("practiceTabRow", () => {
     expect(row.bookVideoId).toBe("v");
     expect(row.trackId).toBeNull();
     expect(row.bookId).toBe("b");
+  });
+});
+
+describe("chipLabel — a tab's short label on Home", () => {
+  it("shows a book's figure letter on its own: A - Intro → A, Intro", () => {
+    expect(chipLabel("A - Intro", "Babylon")).toEqual({ letter: "A", text: "Intro" });
+    expect(chipLabel("C - Chorus (1st time)", "Babylon")).toEqual({ letter: "C", text: "Chorus (1st time)" });
+  });
+
+  it("drops the row's title from the front of the name", () => {
+    expect(chipLabel("House of the Rising Sun (Am) - Chords", "House of the Rising Sun (Am)")).toEqual({ letter: null, text: "Chords" });
+    expect(chipLabel("James Bond Theme (Gtr 1)", "James Bond Theme")).toEqual({ letter: null, text: "(Gtr 1)" });
+    expect(chipLabel("babylon - solo", "Babylon")).toEqual({ letter: null, text: "solo" });
+  });
+
+  it("says Tab for a tab named exactly like its row", () => {
+    expect(chipLabel("Aura Lee - Notes", "Aura Lee - Notes")).toEqual({ letter: null, text: "Tab" });
+  });
+
+  it("drops the title only at a word boundary", () => {
+    expect(chipLabel("Rocking riff", "Rock")).toEqual({ letter: null, text: "Rocking riff" });
+  });
+
+  it("leaves other names whole", () => {
+    expect(chipLabel("B (Gtr 2)", "In The Spirit")).toEqual({ letter: null, text: "B (Gtr 2)" });
+    expect(chipLabel("28", "Sixteenth Note Rhythms 28")).toEqual({ letter: null, text: "28" });
+    expect(chipLabel("Intro", "Babylon")).toEqual({ letter: null, text: "Intro" });
   });
 });

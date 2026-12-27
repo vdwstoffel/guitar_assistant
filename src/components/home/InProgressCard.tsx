@@ -5,7 +5,8 @@ import type { CursorRef } from "@/lib/bookCursor";
 import { getBookCoverUrl } from "@/lib/covers";
 import type { HomeSection, PracticeItem } from "@/lib/homeSections";
 import type { PracticeBookCard, PracticeEntry } from "@/lib/practiceBooks";
-import { practiceTabRow, type PracticeTabRef, type PracticeTabRow } from "@/lib/practiceTabs";
+import { practiceTabRow, type PracticeTabRow } from "@/lib/practiceTabs";
+import TabChips from "@/components/tabs/TabChips";
 
 export type { PracticeItem } from "@/lib/homeSections";
 
@@ -22,7 +23,7 @@ export interface InProgressCardProps {
   onDone: (bookId: string, ref: CursorRef) => Promise<void>;
   /** A book with nothing in progress: start the item offered. */
   onStart: (bookId: string, ref: CursorRef) => Promise<void>;
-  /** A tab chip under Now: open that tab. */
+  /** A tab chip on a row: open that tab. */
   onGoToTab: (row: PracticeTabRow) => void;
   /** A book's ↗: open it in Lessons. */
   onOpenBook: (book: PracticeBookCard) => void;
@@ -38,10 +39,10 @@ const refOf = (entry: { kind: CursorRef["kind"]; id: string }): CursorRef => ({ 
 /**
  * Home's In Progress card. Every book being worked through shows the last
  * exercise finished (Revise) above the one being worked on (Now, with
- * Mark complete and its tabs as chips); clicking either loads it into the practice
- * frame beside the list. Kept calm: no author line, no arrows, a speed only
- * on a slowed-down tab. Jam tracks and YouTube videos form one Other group
- * that still opens their own pages.
+ * Mark complete), each with its tabs as chips on its own line; clicking
+ * either loads it into the practice frame beside the list. Kept calm: no
+ * author line, no arrows, a speed only on a slowed-down tab. Jam tracks and
+ * YouTube videos form one Other group that still opens their own pages.
  */
 export default function InProgressCard(props: InProgressCardProps) {
   const { sections } = props;
@@ -84,7 +85,7 @@ function statusText(book: PracticeBookCard): string {
   return "No tracks in this book yet";
 }
 
-/** One book: its header, then Revise above Now, and Now's tabs as chips. */
+/** One book: its header, then Revise above Now, each with its tabs as chips. */
 function BookBlock({ book, isSelected, liveSpeed, isDoneToday, onSelect, onDone, onStart, onGoToTab, onOpenBook }: InProgressCardProps & { book: PracticeBookCard }) {
   const speedOf = (entry: PracticeEntry) => liveSpeed?.(refOf(entry)) ?? entry.speed;
   const pct = book.totalCount > 0 ? Math.round((book.completedCount / book.totalCount) * 100) : 0;
@@ -127,21 +128,20 @@ function BookBlock({ book, isSelected, liveSpeed, isDoneToday, onSelect, onDone,
             selected={isSelected(refOf(book.revise))}
             playedToday={isDoneToday(book.revise.lastPracticed)}
             onSelect={() => onSelect(book.id, refOf(book.revise!))}
+            chips={<Chips book={book} entry={book.revise} onGoToTab={onGoToTab} />}
           />
         )}
         {book.now ? (
-          <>
-            <EntryRow
-              entry={book.now}
-              selected={isSelected(refOf(book.now))}
-              role="now"
-              speed={speedOf(book.now)}
-              playedToday={isDoneToday(book.now.lastPracticed)}
-              onSelect={() => onSelect(book.id, refOf(book.now!))}
-              action={<DoneButton title={book.now.title} onDone={() => onDone(book.id, refOf(book.now!))} />}
-            />
-            <Chips book={book} entry={book.now} onGoToTab={onGoToTab} />
-          </>
+          <EntryRow
+            entry={book.now}
+            selected={isSelected(refOf(book.now))}
+            role="now"
+            speed={speedOf(book.now)}
+            playedToday={isDoneToday(book.now.lastPracticed)}
+            onSelect={() => onSelect(book.id, refOf(book.now!))}
+            chips={<Chips book={book} entry={book.now} onGoToTab={onGoToTab} />}
+            action={<DoneButton title={book.now.title} onDone={() => onDone(book.id, refOf(book.now!))} />}
+          />
         ) : (
           <div className="flex items-center gap-2.5 px-2 py-1.5">
             <Tag role="now" />
@@ -168,9 +168,40 @@ function Tag({ role, muted = false }: { role: "revise" | "now"; muted?: boolean 
 }
 
 /**
- * A Revise or Now row: click it to load that exercise. Once its recording or
- * video was played today it is greyed out and struck through — its button
- * stays at full strength, since Mark complete is still a real choice.
+ * Loads a row from a click anywhere on it that isn't one of its buttons: the
+ * title is the row's own button (for the keyboard), the chips and Mark
+ * complete do their own thing, and the space between them loads the row.
+ */
+const fromEmptySpace = (load: () => void) => (event: React.MouseEvent) => {
+  if (!(event.target as Element).closest("button")) load();
+};
+
+/** Every row's first line is this tall, so the title, page and button stay on it while chips wrap below. */
+const LINE = "h-6 flex items-center";
+
+/** The chips take the room between the title and the slots, lined up on the right. */
+const CHIPS = "flex-1 min-w-0 leading-6";
+
+/**
+ * The two slots every row ends in, the same width on every row — the page,
+ * then one as wide as Mark complete (empty on Revise and Other) — so the
+ * chips, the pages and the buttons each line up in a column down the list.
+ */
+function RowEnd({ page, action }: { page?: number | null; action?: React.ReactNode }) {
+  return (
+    <>
+      <span className={`${LINE} w-9 justify-end shrink-0 text-[11px] text-gray-500 tabular-nums`}>{page != null && `p.${page}`}</span>
+      <span data-slot="action" className={`${LINE} min-w-[6.5rem] justify-end gap-2 shrink-0`}>{action}</span>
+    </>
+  );
+}
+
+/**
+ * A Revise or Now row: click it to load that exercise. Its tabs sit as chips
+ * on the same line, lined up on the right against the page, wrapping (still
+ * on the right) when they don't fit. Once its recording or video was played today it is greyed out
+ * and struck through — its chips and button stay at full strength, since
+ * they are still real choices.
  */
 function EntryRow({
   entry,
@@ -179,6 +210,7 @@ function EntryRow({
   selected,
   playedToday,
   onSelect,
+  chips,
   action,
 }: {
   entry: PracticeEntry;
@@ -188,6 +220,7 @@ function EntryRow({
   selected: boolean;
   playedToday: boolean;
   onSelect: () => void;
+  chips?: React.ReactNode;
   action?: React.ReactNode;
 }) {
   const titleColour = playedToday ? "text-gray-500 line-through" : role === "now" ? "text-white" : "text-gray-300";
@@ -195,11 +228,12 @@ function EntryRow({
     <div
       data-row
       aria-current={selected ? "true" : undefined}
-      className={`flex items-center gap-2 rounded-md transition-colors ${
+      onClick={fromEmptySpace(onSelect)}
+      className={`flex items-start gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-colors ${
         selected ? "bg-gray-700/70 shadow-[inset_2px_0_0_#3b82f6]" : "hover:bg-gray-700/40"
       }`}
     >
-      <button onClick={onSelect} className="flex-1 min-w-0 flex items-center gap-2.5 px-2 py-1.5 text-left">
+      <button onClick={onSelect} className={`${LINE} gap-2.5 shrink-0 max-w-[50%] min-w-0 text-left`}>
         <Tag role={role} muted={playedToday} />
         <span className={`text-sm truncate min-w-0 ${titleColour}`}>{entry.title}</span>
         {speed !== 100 && (
@@ -207,15 +241,14 @@ function EntryRow({
             {speed}%
           </span>
         )}
-        <span className="flex-1" />
-        {entry.pdfPage !== null && <span className="text-[11px] text-gray-500 shrink-0 tabular-nums">p.{entry.pdfPage}</span>}
       </button>
-      {action && <span className="pr-1 shrink-0">{action}</span>}
+      <div className={CHIPS}>{chips}</div>
+      <RowEnd page={entry.pdfPage} action={action} />
     </div>
   );
 }
 
-/** Now's tabs as small chips that wrap. A speed shows only when the tab is slowed down. */
+/** A row's tabs as small chips that wrap. A speed shows only when the tab is slowed down. */
 function Chips({
   book,
   entry,
@@ -236,37 +269,7 @@ function Chips({
     bookId: book.id,
     lastPracticed: entry.lastPracticed,
   };
-  return <ChipList tabs={entry.tabs} indent onOpen={(tab) => onGoToTab(practiceTabRow(source, tab))} />;
-}
-
-function ChipList({
-  tabs,
-  indent = false,
-  onOpen,
-}: {
-  tabs: PracticeTabRef[];
-  /** Line the chips up with the row titles, past the REVISE / NOW tags. */
-  indent?: boolean;
-  onOpen: (tab: PracticeTabRef) => void;
-}) {
-  return (
-    <div className={`flex flex-wrap gap-1 pt-0.5 pb-1 ${indent ? "pl-[4.75rem] pr-2" : "px-2"}`}>
-      {tabs.map((tab) => (
-        <button
-          key={tab.id}
-          onClick={() => onOpen(tab)}
-          title={tab.speed === 100 ? "Open this tab" : `Open this tab — practising at ${tab.speed}%`}
-          className={`text-[11px] px-2 py-0.5 rounded-full transition-colors ${
-            tab.kind === "gp" ? "bg-purple-900/60 text-purple-200 hover:bg-purple-800/70" : "bg-gray-700/70 text-gray-200 hover:bg-gray-600"
-          }`}
-        >
-          {tab.kind === "gp" && <span className="mr-1 text-[9px] font-semibold text-purple-300">GP</span>}
-          {tab.name}
-          {tab.speed !== 100 && <span className="ml-1 text-amber-400 tabular-nums">{tab.speed}</span>}
-        </button>
-      ))}
-    </div>
-  );
+  return <TabChips tabs={entry.tabs} rowTitle={entry.title} align="end" onOpen={(tab) => onGoToTab(practiceTabRow(source, tab))} />;
 }
 
 function Cover({ book }: { book: PracticeBookCard }) {
@@ -363,22 +366,27 @@ function PendingButton({
   );
 }
 
-/** A jam track or YouTube video: opens its own page, as before. Its tabs follow as chips. */
+/** A jam track or YouTube video: opens its own page, as before. Its tabs sit as chips on its line. */
 function OtherRow({ item, isDoneToday, onGoToOther, onGoToTab }: InProgressCardProps & { item: PracticeItem }) {
   const playedToday = isDoneToday(item.lastPracticed);
   const tabs = item.tabs ?? [];
+  const open = () => onGoToOther(item);
   return (
-    <div data-row>
-      <button
-        onClick={() => onGoToOther(item)}
-        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-gray-700/40 transition-colors text-left"
-      >
+    <div
+      data-row
+      onClick={fromEmptySpace(open)}
+      className="flex items-start gap-2 px-2 py-1.5 rounded-md cursor-pointer hover:bg-gray-700/40 transition-colors"
+    >
+      <button onClick={open} className={`${LINE} gap-2 shrink-0 max-w-[50%] min-w-0 text-left`}>
         <span className={`text-[10px] uppercase tracking-wide w-14 shrink-0 ${item.videoId ? "text-red-400" : "text-purple-400"}`}>
           {item.videoId ? "YouTube" : "Jam"}
         </span>
-        <span className={`text-sm truncate flex-1 min-w-0 ${playedToday ? "text-gray-500 line-through" : "text-gray-300"}`}>{item.title}</span>
+        <span className={`text-sm truncate min-w-0 ${playedToday ? "text-gray-500 line-through" : "text-gray-300"}`}>{item.title}</span>
       </button>
-      {tabs.length > 0 && <ChipList tabs={tabs} onOpen={(tab) => onGoToTab(practiceTabRow(item, tab))} />}
+      <div className={CHIPS}>
+        {tabs.length > 0 && <TabChips tabs={tabs} rowTitle={item.title} align="end" onOpen={(tab) => onGoToTab(practiceTabRow(item, tab))} />}
+      </div>
+      <RowEnd />
     </div>
   );
 }

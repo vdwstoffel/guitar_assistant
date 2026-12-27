@@ -4,6 +4,7 @@ import { useState, useMemo, memo } from "react";
 import { Chapter, Track, BookVideo, AuthorSummary, Book } from "@/types";
 import InProgressIndicator from "./InProgressIndicator";
 import VideoRowTabs from "./VideoRowTabs";
+import LessonRowTitle from "./LessonRowTitle";
 import type { TrackTabRow } from "@/lib/gp/trackTabRows";
 import { formatDuration } from "@/lib/formatting";
 import { compareTracksInBook, compareVideosInBook } from "@/lib/bookOrder";
@@ -42,6 +43,12 @@ interface ChapterSectionProps {
   videoTabRows?: (video: BookVideo) => TrackTabRow[];
   /** Open a video's Guitar Tabs list (rowId null), or one tab in the practice dock. */
   onVideoTabs?: (video: BookVideo, rowId: string | null) => void;
+  /** Rows show their tabs as chips (not in a tab book, whose tabs are its rows). */
+  tabChips?: boolean;
+  /** A lesson track's tabs, both kinds, for the chips on its row. */
+  trackTabRows?: (track: Track) => TrackTabRow[];
+  /** A track's chip: load the track and open that tab in the practice dock. */
+  onTrackTab?: (track: Track, rowId: string) => void;
   onAssignToChapter?: (itemType: "track" | "video", itemId: string, chapterId: string | null) => Promise<void>;
 }
 
@@ -77,6 +84,9 @@ export default memo(function ChapterSection({
   titleFilter,
   videoTabRows,
   onVideoTabs,
+  tabChips = false,
+  trackTabRows,
+  onTrackTab,
   onAssignToChapter,
 }: ChapterSectionProps) {
   const [isDeleting, setIsDeleting] = useState(false);
@@ -307,7 +317,12 @@ export default memo(function ChapterSection({
               </span>
 
               {/* Track Title */}
-              <span className="flex-1 truncate">{track.title}</span>
+              <LessonRowTitle
+                title={track.title}
+                badge={<InProgressIndicator trackId={track.id} completed={track.completed} playbackSpeed={track.playbackSpeed} />}
+                tabs={tabChips && trackTabRows && onTrackTab ? trackTabRows(track) : []}
+                onOpenTab={(rowId) => onTrackTab?.(track, rowId)}
+              />
 
               {/* Quick action icons for linked media */}
               {track.sourceVideoId && videoById.has(track.sourceVideoId) && (
@@ -331,14 +346,8 @@ export default memo(function ChapterSection({
                 </div>
               )}
 
-              {/* Status cluster: practice %, favorite, in-progress, complete */}
+              {/* Status cluster: favorite, in-progress, complete (the practice % is beside the title) */}
               <div className="flex items-center gap-1.5 flex-shrink-0">
-                <InProgressIndicator
-                  trackId={track.id}
-                  completed={track.completed}
-                  playbackSpeed={track.playbackSpeed}
-                />
-
                 {/* Favorite star */}
                 <button
                   onClick={(e) => {
@@ -530,9 +539,12 @@ export default memo(function ChapterSection({
               </span>
 
               {/* Video Title */}
-              <span className="flex-1 truncate">
-                {video.title || video.filename.replace(/\.[^/.]+$/, "")}
-              </span>
+              <LessonRowTitle
+                title={video.title || video.filename.replace(/\.[^/.]+$/, "")}
+                badge={<InProgressIndicator trackId={video.id} completed={video.completed} playbackSpeed={video.playbackSpeed} videoBookId={book.id} />}
+                tabs={tabChips && videoTabRows && onVideoTabs ? videoTabRows(video) : []}
+                onOpenTab={(rowId) => onVideoTabs?.(video, rowId)}
+              />
 
               {/* Quick action icons */}
               <div className="flex items-center gap-1">
@@ -600,14 +612,6 @@ export default memo(function ChapterSection({
                   </button>
                 )}
               </div>
-
-              {/* Practice speed, as on track rows; click to clear */}
-              <InProgressIndicator
-                trackId={video.id}
-                completed={video.completed}
-                playbackSpeed={video.playbackSpeed}
-                videoBookId={book.id}
-              />
 
               {/* In progress circle */}
               <button

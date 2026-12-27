@@ -157,7 +157,55 @@ describe("InProgressCard — every book open", () => {
     expect(screen.getByRole("button", { name: /Verse/ }).textContent).toContain("80");
     expect(screen.getByRole("button", { name: /Intro riff/ }).textContent).not.toMatch(/\d/);
     expect(screen.getByRole("button", { name: /Full song/ }).textContent).toContain("GP");
-    expect(screen.queryByText("Main riff")).toBeNull();
+  });
+
+  it("shows Revise's tabs too, and opens one into the Revise exercise", () => {
+    const props = renderCard(sections(card()));
+    fireEvent.click(screen.getByRole("button", { name: "Main riff" }));
+    expect(props.onGoToTab).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "d1", songTitle: "Demon's Waltz", trackId: "demons", bookId: "book1" }),
+    );
+  });
+
+  it("puts the chips on the row's own line, beside the title", () => {
+    renderCard(sections(card()));
+    expect(screen.getByText("Babylon").closest("[data-row]")?.contains(screen.getByRole("button", { name: /Verse/ }))).toBe(true);
+    expect(screen.getByText("Demon's Waltz").closest("[data-row]")?.contains(screen.getByRole("button", { name: "Main riff" }))).toBe(true);
+  });
+
+  it("shortens a chip's label, keeping the full name as its name", () => {
+    const now = { ...babylon, tabs: [
+      { id: "a", name: "A - Intro", speed: 100, kind: "alphatex" as const },
+      { id: "b", name: "Babylon - Solo", speed: 90, kind: "alphatex" as const },
+    ] };
+    renderCard(sections(card({ now })));
+    const intro = screen.getByRole("button", { name: "A - Intro" });
+    expect(intro.textContent).toBe("A Intro");
+    const solo = screen.getByRole("button", { name: "Babylon - Solo, 90%" });
+    expect(solo.textContent).toBe("Solo90");
+  });
+
+  it("lines the chips up on the right, on Revise and Now alike", () => {
+    renderCard(sections(card()));
+    for (const name of [/Verse/, "Main riff"]) {
+      expect(screen.getByRole("button", { name }).parentElement!.className).toContain("text-right");
+    }
+  });
+
+  it("keeps a Mark complete-wide slot on Revise too, so both rows' chips end in one column", () => {
+    renderCard(sections(card()));
+    const slotOf = (title: string) => screen.getByText(title).closest("[data-row]")!.querySelector("[data-slot='action']");
+    expect(slotOf("Demon's Waltz")).not.toBeNull();
+    expect(slotOf("Babylon")?.textContent).toBe("Mark complete");
+    expect(slotOf("Demon's Waltz")!.className).toBe(slotOf("Babylon")!.className);
+  });
+
+  it("loads the row from its empty space, but not from a chip", () => {
+    const props = renderCard(sections(card()));
+    fireEvent.click(screen.getByRole("button", { name: /Verse/ }));
+    expect(props.onSelect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Babylon").closest("[data-row]")!);
+    expect(props.onSelect).toHaveBeenCalledWith("book1", { kind: "track", id: "babylon" });
   });
 
   it("opens a tab from its chip", () => {
@@ -236,6 +284,32 @@ describe("InProgressCard — Other", () => {
     expect(screen.getByText("Other")).toBeTruthy();
     fireEvent.click(screen.getByText("Black Sabbath jam"));
     expect(props.onGoToOther).toHaveBeenCalledWith(jam);
+  });
+
+  it("puts a jam track's chips on its own line, shortened", () => {
+    const jam = {
+      trackId: null, jamTrackId: "j1", bookVideoId: null, videoId: null, title: "Paranoid",
+      bookName: null, authorId: null, bookId: null, lastPracticed: null, isRevisit: false,
+      tabs: [{ id: "g", name: "Paranoid (Gtr 1)", speed: 100, kind: "gp" as const }],
+    };
+    const props = renderCard([{ kind: "other", items: [jam] }]);
+    const chip = screen.getByRole("button", { name: "Paranoid (Gtr 1) (Guitar Pro)" });
+    expect(chip.textContent).toBe("GP(Gtr 1)");
+    expect(screen.getByText("Paranoid").closest("[data-row]")?.contains(chip)).toBe(true);
+    fireEvent.click(chip);
+    expect(props.onGoToOther).not.toHaveBeenCalled();
+    expect(props.onGoToTab).toHaveBeenCalledWith(expect.objectContaining({ id: "g", jamTrackId: "j1" }));
+  });
+
+  it("lines a jam track's chips up in the same right-hand column", () => {
+    const jam = {
+      trackId: null, jamTrackId: "j1", bookVideoId: null, videoId: null, title: "Paranoid",
+      bookName: null, authorId: null, bookId: null, lastPracticed: null, isRevisit: false,
+      tabs: [{ id: "g", name: "Paranoid (Gtr 1)", speed: 100, kind: "gp" as const }],
+    };
+    renderCard([{ kind: "other", items: [jam] }]);
+    expect(screen.getByRole("button", { name: /Gtr 1/ }).parentElement!.className).toContain("text-right");
+    expect(screen.getByText("Paranoid").closest("[data-row]")!.querySelector("[data-slot='action']")).not.toBeNull();
   });
 
   it("leaves a jam track not played today as it is", () => {

@@ -75,3 +75,33 @@ export function practiceTabRow(song: PracticeTabSource, tab: PracticeTabRef): Pr
     lastPracticed: song.lastPracticed,
   };
 }
+
+/** A chip's label on Home: a book's figure letter, shown bold, and the rest. */
+export interface ChipLabel {
+  letter: string | null;
+  text: string;
+}
+
+const SEPARATORS = /^[\s\-–—:|]+/;
+
+/**
+ * A tab's short label for its chip on Home, where the row's title sits right
+ * beside it. Home only: the panel and Lessons keep the full name, and no tab
+ * is renamed.
+ *
+ * - The row's title at the front goes: "House of the Rising Sun (Am) - Chords"
+ *   → "Chords". Only at a word boundary ("Rock" leaves "Rocking riff"), and a
+ *   name that is nothing but the title says "Tab".
+ * - A book's figure letter stands apart: "A - Intro" → A, "Intro".
+ */
+export function chipLabel(name: string, rowTitle: string): ChipLabel {
+  let text = name.trim();
+  const title = rowTitle.trim();
+  if (title && text.toLowerCase().startsWith(title.toLowerCase())) {
+    const rest = text.slice(title.length);
+    if (rest.trim() === "") return { letter: null, text: "Tab" };
+    if (/^[\s\-–—:|]/.test(rest)) text = rest.replace(SEPARATORS, "");
+  }
+  const figure = /^([A-Z])\s*[-–—]\s+(\S.*)$/.exec(text);
+  return figure ? { letter: figure[1], text: figure[2] } : { letter: null, text };
+}

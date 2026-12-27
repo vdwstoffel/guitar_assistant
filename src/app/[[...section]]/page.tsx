@@ -331,6 +331,11 @@ export default function Home() {
       trackTabRows(video.tabs ?? [], gpSongs.filter((g) => g.bookVideoId === video.id)),
     [gpSongs],
   );
+  // Any lesson track's tabs, both kinds, for the chips on its row in Lessons.
+  const lessonTrackTabRows = useCallback(
+    (track: Track) => trackTabRows(track.tabs ?? [], gpSongs.filter((g) => g.trackId === track.id)),
+    [gpSongs],
+  );
   // The selected lesson video's tabs, both kinds, for its ♫ menu.
   const currentVideoTabRows = useMemo(
     () => selectedVideo
@@ -1190,6 +1195,20 @@ export default function Home() {
     showTabItem(selection);
   };
   openHomeTabItemRef.current = openHomeTabItem;
+
+  /**
+   * A tab chip on a Lessons track row: like a click on the row, the track
+   * loads (one already loaded keeps its playback and page), then the tab
+   * opens in the docked window. Through a ref, so the memoised chapter rows
+   * get a callback that never changes.
+   */
+  const openLessonTrackTab = (track: Track, rowId: string) => {
+    if (currentTrack?.id !== track.id) handleTrackSelect(track);
+    openTabsFor(track, { kind: "tab", id: rowId });
+  };
+  const openLessonTrackTabRef = useRef(openLessonTrackTab);
+  openLessonTrackTabRef.current = openLessonTrackTab;
+  const handleLessonTrackTab = useCallback((track: Track, rowId: string) => openLessonTrackTabRef.current(track, rowId), []);
 
   /** A tab chip on Home's list: its exercise need not be the loaded one. */
   const openHomeTabs = async (bookId: string, ref: CursorRef, initialTabId: string | null) => {
@@ -3086,6 +3105,8 @@ export default function Home() {
                   extractingVideoId={extractingVideoId}
                   videoTabRows={videoTabRows}
                   onVideoTabs={handleVideoTabs}
+                  trackTabRows={lessonTrackTabRows}
+                  onTrackTab={handleLessonTrackTab}
                   onBookPractiseFromTabs={handleBookPractiseFromTabs}
                   activeTabItemId={activeTabItemId}
                   onTabItemOpen={handleTabItemOpen}

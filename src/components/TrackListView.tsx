@@ -4,6 +4,7 @@ import { useState, useMemo, memo, useEffect, useRef } from "react";
 import { AuthorSummary, Book, Track, BookVideo, Chapter } from "@/types";
 import ChapterSection from "./ChapterSection";
 import VideoRowTabs from "./VideoRowTabs";
+import LessonRowTitle from "./LessonRowTitle";
 import type { TrackTabRow } from "@/lib/gp/trackTabRows";
 import InProgressIndicator from "./InProgressIndicator";
 import { formatDuration, formatBookContents } from "@/lib/formatting";
@@ -118,6 +119,10 @@ interface TrackListViewProps {
   videoTabRows?: (video: BookVideo) => TrackTabRow[];
   /** Open a video's Guitar Tabs list (rowId null), or one tab in the practice dock. */
   onVideoTabs?: (video: BookVideo, rowId: string | null) => void;
+  /** A lesson track's tabs, both kinds, for the chips on its row. */
+  trackTabRows?: (track: Track) => TrackTabRow[];
+  /** A track's chip: load the track and open that tab in the practice dock. */
+  onTrackTab?: (track: Track, rowId: string) => void;
   /** Switch the book's "Practise from tabs" on or off (from its edit dialog). */
   onBookPractiseFromTabs?: (bookId: string, value: boolean) => Promise<void>;
   /** Tab books (book.practiseFromTabs): the tab opened last, highlighted. */
@@ -176,6 +181,8 @@ export default memo(function TrackListView({
   extractingVideoId,
   videoTabRows,
   onVideoTabs,
+  trackTabRows,
+  onTrackTab,
   onBookPractiseFromTabs,
   activeTabItemId = null,
   onTabItemOpen,
@@ -297,6 +304,8 @@ export default memo(function TrackListView({
 
   // A tab book's exercises: its recordings' tabs, in book order, by the tabs' chapters.
   const tabGroups = useMemo(() => (book.practiseFromTabs ? tabBookGroups(book) : []), [book]);
+  // Rows show their tabs as chips — but not a tab book's: its tabs are its rows already.
+  const tabChips = !book.practiseFromTabs;
   const tabRows = useMemo(() => tabGroups.flatMap((g) => g.rows), [tabGroups]);
 
   // The chapters listed with the recordings. A tab book's leaves out the ones
@@ -1080,6 +1089,9 @@ export default memo(function TrackListView({
                 showVideo={showVideo}
                 videoTabRows={videoTabRows}
                 onVideoTabs={onVideoTabs}
+                tabChips={tabChips}
+                trackTabRows={trackTabRows}
+                onTrackTab={onTrackTab}
                 onAssignToChapter={handleAssignToChapter}
               />
             ))}
@@ -1164,9 +1176,13 @@ export default memo(function TrackListView({
               </span>
 
               {/* Track Title */}
-              <span className="flex-1 truncate text-sm sm:text-base">
-                {track.title}
-              </span>
+              <LessonRowTitle
+                title={track.title}
+                className="text-sm sm:text-base"
+                badge={<InProgressIndicator trackId={track.id} completed={track.completed} playbackSpeed={track.playbackSpeed} />}
+                tabs={tabChips && trackTabRows && onTrackTab ? trackTabRows(track) : []}
+                onOpenTab={(rowId) => onTrackTab?.(track, rowId)}
+              />
 
               {/* Quick action icons for linked media */}
               {track.sourceVideoId && videoBySourceId.has(track.sourceVideoId) && (
@@ -1188,14 +1204,8 @@ export default memo(function TrackListView({
                 </button>
               )}
 
-              {/* Status cluster: practice %, favorite, in-progress, complete */}
+              {/* Status cluster: favorite, in-progress, complete (the practice % is beside the title) */}
               <div className="flex items-center gap-1.5 xl:gap-1.5 flex-shrink-0">
-                <InProgressIndicator
-                  trackId={track.id}
-                  completed={track.completed}
-                  playbackSpeed={track.playbackSpeed}
-                />
-
                 {/* Favorite star */}
                 <button
                   onClick={(e) => {
@@ -1394,9 +1404,12 @@ export default memo(function TrackListView({
                     </span>
 
                     {/* Video Title */}
-                    <span className="flex-1 truncate">
-                      {video.title || video.filename.replace(/\.[^/.]+$/, '')}
-                    </span>
+                    <LessonRowTitle
+                      title={video.title || video.filename.replace(/\.[^/.]+$/, '')}
+                      badge={<InProgressIndicator trackId={video.id} completed={video.completed} playbackSpeed={video.playbackSpeed} videoBookId={book.id} />}
+                      tabs={tabChips && videoTabRows && onVideoTabs ? videoTabRows(video) : []}
+                      onOpenTab={(rowId) => onVideoTabs?.(video, rowId)}
+                    />
 
                     {/* Quick action icons */}
                     <div className="flex items-center gap-1">
@@ -1464,14 +1477,6 @@ export default memo(function TrackListView({
                         </button>
                       )}
                     </div>
-
-                    {/* Practice speed, as on track rows; click to clear */}
-                    <InProgressIndicator
-                      trackId={video.id}
-                      completed={video.completed}
-                      playbackSpeed={video.playbackSpeed}
-                      videoBookId={book.id}
-                    />
 
                     {/* In progress circle */}
                     <button
