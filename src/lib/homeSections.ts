@@ -26,6 +26,11 @@ export function otherPracticeItems(items: PracticeItem[]): PracticeItem[] {
   return items.filter((i) => !i.isRevisit && !i.bookId);
 }
 
+/** A book still has practice today: it has a Now, and its Revise or Now isn't played yet. */
+export function hasRowsLeftToday(book: PracticeBookCard, isDoneToday: (lastPracticed: string | null) => boolean): boolean {
+  return !!book.now && [book.revise, book.now].some((e) => e && !isDoneToday(e.lastPracticed));
+}
+
 /**
  * The order of Home's list. Still to practise today — a book's Revise or its
  * Now — first, then books with nothing in progress (a Start button, complete,
@@ -37,8 +42,7 @@ export function rankHomeSections(
   other: PracticeItem[],
   isDoneToday: (lastPracticed: string | null) => boolean,
 ): HomeSection[] {
-  const tierOfBook = (b: PracticeBookCard) =>
-    !b.now ? 1 : [b.revise, b.now].some((e) => e && !isDoneToday(e.lastPracticed)) ? 0 : 2;
+  const tierOfBook = (b: PracticeBookCard) => (!b.now ? 1 : hasRowsLeftToday(b, isDoneToday) ? 0 : 2);
   const keyed: { section: HomeSection; tier: number; order: number }[] = books.map((book, index) => ({
     section: { kind: "book", book },
     tier: tierOfBook(book),

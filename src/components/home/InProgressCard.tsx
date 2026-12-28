@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { CursorRef } from "@/lib/bookCursor";
 import { getBookCoverUrl } from "@/lib/covers";
-import { todayRowLabel, type HomeSection, type PracticeItem, type TodayRow } from "@/lib/homeSections";
+import { hasRowsLeftToday, todayRowLabel, type HomeSection, type PracticeItem, type TodayRow } from "@/lib/homeSections";
 import type { PracticeBookCard, PracticeEntry } from "@/lib/practiceBooks";
 import { practiceTabRow, type PracticeTabRow } from "@/lib/practiceTabs";
 import TabChips from "@/components/tabs/TabChips";
@@ -124,7 +124,12 @@ function BookBlock({ book, isSelected, liveSpeed, isDoneToday, onSelect, onDone,
   const speedOf = (entry: PracticeEntry) => liveSpeed?.(refOf(entry)) ?? entry.speed;
   const pct = book.totalCount > 0 ? Math.round((book.completedCount / book.totalCount) * 100) : 0;
   return (
-    <section aria-label={book.name}>
+    // A book with practice left today sits on a slightly lighter background, so it stands out from those done.
+    <section
+      aria-label={book.name}
+      data-today={hasRowsLeftToday(book, isDoneToday) ? "left" : undefined}
+      className="rounded-lg py-1 data-[today=left]:bg-gray-700/30"
+    >
       <div className="flex items-center gap-3 px-2 py-1">
         <Cover book={book} />
         <div className="flex-1 min-w-0">

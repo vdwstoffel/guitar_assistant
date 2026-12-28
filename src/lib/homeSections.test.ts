@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PracticeBookCard, PracticeEntry } from "./practiceBooks";
-import { daySections, nextTodayRow, openTodayRow, otherPracticeItems, rankHomeSections, todayRowLabel, todayRows, type PracticeItem, type TodayRow } from "./homeSections";
+import { daySections, hasRowsLeftToday, nextTodayRow, openTodayRow, otherPracticeItems, rankHomeSections, todayRowLabel, todayRows, type PracticeItem, type TodayRow } from "./homeSections";
 
 const entry = (id: string, lastPracticed: string | null = null): PracticeEntry => ({
   kind: "track", id, title: id, pdfPage: null, speed: 100, tabs: [], lastPracticed, trackId: null,
@@ -139,5 +139,17 @@ describe("daySections", () => {
     const books = [card("A", { now: entry("a", TODAY) }), card("B"), card("S", { now: null })];
     expect(daySections(books, [item("jam")]).map((s) => (s.kind === "book" ? s.book.id : "other"))).toEqual(["A", "B", "S", "other"]);
     expect(daySections(books, [])).toHaveLength(3);
+  });
+});
+
+describe("hasRowsLeftToday", () => {
+  it("is true while the book's Revise or Now is still to play today", () => {
+    expect(hasRowsLeftToday(card("A"), isDoneToday)).toBe(true);
+    expect(hasRowsLeftToday(card("A", { now: entry("n", TODAY), revise: entry("r") }), isDoneToday)).toBe(true);
+  });
+
+  it("is false once both are played today, and for a book with no Now", () => {
+    expect(hasRowsLeftToday(card("A", { now: entry("n", TODAY), revise: entry("r", TODAY) }), isDoneToday)).toBe(false);
+    expect(hasRowsLeftToday(card("A", { now: null, revise: entry("r") }), isDoneToday)).toBe(false);
   });
 });

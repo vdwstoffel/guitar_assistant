@@ -367,3 +367,21 @@ describe("InProgressCard — what's left today", () => {
     expect(screen.queryByText(/left today|All played today/)).toBeNull();
   });
 });
+
+describe("InProgressCard — books with rows left today", () => {
+  const played = (e: PracticeEntry): PracticeEntry => ({ ...e, lastPracticed: "today" });
+  const isDoneToday = (d: string | null) => d === "today";
+
+  it("marks a book with a row still to play today, so it stands out from the played ones", () => {
+    const left = card({ id: "L", name: "Left book", revise: played(demons) });
+    const done = card({ id: "D", name: "Done book", revise: played(demons), now: played(babylon) });
+    renderCard(sections(left, done), { isDoneToday });
+    expect(screen.getByRole("region", { name: "Left book" }).dataset.today).toBe("left");
+    expect(screen.getByRole("region", { name: "Done book" }).dataset.today).toBeUndefined();
+  });
+
+  it("doesn't mark a book with nothing in progress", () => {
+    renderCard(sections(card({ name: "Start book", now: null, startTarget: { kind: "track", id: "s", title: "S" } })), { isDoneToday });
+    expect(screen.getByRole("region", { name: "Start book" }).dataset.today).toBeUndefined();
+  });
+});
