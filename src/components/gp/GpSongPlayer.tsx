@@ -12,6 +12,8 @@ import { useAlphaTabPlayback, SCORE_SURFACE_CSS } from "./useAlphaTabPlayback";
 import GpTrackPicker from "./GpTrackPicker";
 import GpSectionsPanel from "./GpSectionsPanel";
 import GpTrackMixer from "./GpTrackMixer";
+import PitchControl from "./PitchControl";
+import { pitchedTracks } from "@/lib/gp/pitchShift";
 import { gpFileUrl } from "@/lib/gp/fileUrl";
 import { channelsOf, toTrackMix } from "@/lib/gp/trackMix";
 import type { BarRange } from "./useAlphaTabPlayback";
@@ -354,6 +356,34 @@ export default function GpSongPlayer({
       scheduleMixSave();
     },
     [trackAt, scheduleMixSave],
+  );
+
+  /*
+    Playback pitch in semitones, for a song in another tuning played on a
+    guitar left in yours. Not saved: it depends on how you are playing today
+    (unplugged, or through a pitch pedal), not on the song — a reload goes
+    back to the file's pitch. The ref is for scoreLoaded, which applies a
+    shift picked before the score had loaded.
+  */
+  const [pitch, setPitch] = useState(0);
+  const pitchRef = useRef(0);
+  const applyPitch = useCallback((semitones: number) => {
+    pitchRef.current = semitones;
+    const api = apiRef.current;
+    const tracks = pitchedTracks(api?.score?.tracks);
+    if (tracks.length === 0) return;
+    try {
+      api.changeTrackTranspositionPitch(tracks, semitones);
+    } catch {
+      /* the api may be mid-teardown */
+    }
+  }, []);
+  const changePitch = useCallback(
+    (semitones: number) => {
+      setPitch(semitones);
+      applyPitch(semitones);
+    },
+    [applyPitch],
   );
 
   const [sections, setSections] = useState<GpSongSection[]>(song.sections);
@@ -742,6 +772,7 @@ export default function GpSongPlayer({
           } catch {
             /* ignore */
           }
+          if (pitchRef.current !== 0) applyPitch(pitchRef.current);
           setReady(true);
         });
 
@@ -880,6 +911,7 @@ export default function GpSongPlayer({
           disabled={!ready}
         />
         <PlaybackSpeedControl speed={speed} onChange={handleSpeedChange} />
+        <PitchControl semitones={pitch} onChange={changePitch} disabled={!ready} />
         <SoundBankControl
           bankId={soundBankId}
           onChange={(id) => {
