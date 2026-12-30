@@ -1,10 +1,9 @@
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
 
 /**
- * The tabs listed under each song in Home's "What to Practice Next" card,
- * and what clicking one needs to open it. Speed is the only per-tab signal
- * there is: a tab records the speed it was last practised at, but not when
- * (only its song does).
+ * The tabs listed under each song on Home, and what clicking one needs to
+ * open it. Each tab carries its own saved speed and when it was last played
+ * (its own record: a tab play never counts as playing its song).
  */
 
 /** One tab of an in-progress song, as /api/in-progress sends it. */
@@ -15,7 +14,12 @@ export interface PracticeTabRef {
   speed: number;
   /** A tab scored in the canvas editor, or an imported Guitar Pro file. */
   kind: "alphatex" | "gp";
+  /** When this tab itself was last played (ISO); null = never. Home strikes a chip played today. */
+  lastPlayed: string | null;
 }
+
+/** A play time as UTC ISO, whether Prisma gave a Date or a test a string; null stays null. Rows and chips share it. */
+export const toIso = (d: Date | string | null): string | null => (d === null ? null : new Date(d).toISOString());
 
 /**
  * A song's tabs in the order its Guitar Tabs list shows them: scored tabs by
@@ -23,17 +27,21 @@ export interface PracticeTabRef {
  * `trackTabRows` does). Copies before sorting: the arrays come from Prisma.
  */
 export function practiceTabRefs(
-  scored: { id: string; name: string; playbackSpeed: number | null; sortOrder: number }[],
-  imports: { id: string; title: string; playbackSpeed: number | null; createdAt: Date | string }[],
+  scored: { id: string; name: string; playbackSpeed: number | null; sortOrder: number; lastPlayedAt: Date | string | null }[],
+  imports: { id: string; title: string; playbackSpeed: number | null; createdAt: Date | string; lastPlayedAt: Date | string | null }[],
 ): PracticeTabRef[] {
   const time = (d: Date | string) => new Date(d).getTime();
   return [
     ...[...scored]
       .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((t) => ({ id: t.id, name: t.name, speed: clampPlaybackSpeed(t.playbackSpeed), kind: "alphatex" as const })),
+      .map((t) => ({
+        id: t.id, name: t.name, speed: clampPlaybackSpeed(t.playbackSpeed), kind: "alphatex" as const, lastPlayed: toIso(t.lastPlayedAt),
+      })),
     ...[...imports]
       .sort((a, b) => time(a.createdAt) - time(b.createdAt))
-      .map((g) => ({ id: g.id, name: g.title, speed: clampPlaybackSpeed(g.playbackSpeed), kind: "gp" as const })),
+      .map((g) => ({
+        id: g.id, name: g.title, speed: clampPlaybackSpeed(g.playbackSpeed), kind: "gp" as const, lastPlayed: toIso(g.lastPlayedAt),
+      })),
   ];
 }
 
@@ -59,6 +67,7 @@ export interface PracticeTabRow extends PracticeTabRef {
   bookVideoId: string | null;
   authorId: string | null;
   bookId: string | null;
+  /** When the SONG was last played — never the tab's own play, which is `lastPlayed`. */
   lastPracticed: string | null;
 }
 

@@ -8,7 +8,7 @@ import {
   type CursorVideo,
 } from "@/lib/bookCursor";
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
-import { practiceTabRefs, type PracticeTabRef } from "@/lib/practiceTabs";
+import { practiceTabRefs, toIso, type PracticeTabRef } from "@/lib/practiceTabs";
 
 /**
  * What Home's list shows for each book being worked through (GET
@@ -53,8 +53,8 @@ export interface PracticeBookCard {
   complete: boolean;
 }
 
-type ScoredTab = { id: string; name: string; playbackSpeed: number | null; sortOrder: number };
-type GpTab = { id: string; title: string; playbackSpeed: number | null; createdAt: Date | string };
+type ScoredTab = { id: string; name: string; playbackSpeed: number | null; sortOrder: number; lastPlayedAt: Date | string | null };
+type GpTab = { id: string; title: string; playbackSpeed: number | null; createdAt: Date | string; lastPlayedAt: Date | string | null };
 
 /** A scored tab, with what a tab book's Now row shows. */
 export interface PracticeSourceTab extends CursorTab {
@@ -94,12 +94,10 @@ export interface PracticeSourceBook {
   practiseFromTabs: boolean;
 }
 
-const iso = (d: Date | string | null): string | null => (d === null ? null : new Date(d).toISOString());
-
 /** The later of two play times — a track and the video its audio came from count as one exercise. */
 function later(a: Date | string | null, b: Date | string | null): string | null {
-  if (a === null || b === null) return iso(a ?? b);
-  return new Date(a).getTime() >= new Date(b).getTime() ? iso(a) : iso(b);
+  if (a === null || b === null) return toIso(a ?? b);
+  return new Date(a).getTime() >= new Date(b).getTime() ? toIso(a) : toIso(b);
 }
 
 export function shapePracticeBook(src: PracticeSourceBook): PracticeBookCard {
@@ -121,7 +119,7 @@ export function shapePracticeBook(src: PracticeSourceBook): PracticeBookCard {
       return {
         kind: "tab", id: tab.id, title: tab.name, pdfPage: tab.pdfPage ?? track.pdfPage,
         speed: clampPlaybackSpeed(tab.playbackSpeed), tabs: [],
-        lastPracticed: iso(tab.lastPlayedAt), trackId: track.id,
+        lastPracticed: toIso(tab.lastPlayedAt), trackId: track.id,
         ...(chapter ? { chapter } : {}),
       };
     }
@@ -137,7 +135,7 @@ export function shapePracticeBook(src: PracticeSourceBook): PracticeBookCard {
     return {
       kind: "video", id: v.id, title: item.title, pdfPage: v.pdfPage, speed: clampPlaybackSpeed(v.playbackSpeed),
       tabs: practiceTabRefs(v.tabs, v.gpTabs),
-      lastPracticed: iso(v.lastPlayedAt), trackId: null,
+      lastPracticed: toIso(v.lastPlayedAt), trackId: null,
     };
   };
 

@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { daySections, nextTodayRow, openTodayRow, otherPracticeItems, rankHomeSections, todayRows, type PracticeItem, type TodayRow } from "@/lib/homeSections";
+import { daySections, nextTodayStep, openTodayStep, otherPracticeItems, rankHomeSections, todayRows, type PracticeItem, type TodayRow } from "@/lib/homeSections";
 import { PRACTICE_PLAYED_EVENT } from "@/lib/metrics/playedEvent";
 import type { PracticeBookCard } from "@/lib/practiceBooks";
-import { isToday } from "@/lib/relativeDate";
+import { isPlayedToday as isDoneToday } from "@/lib/relativeDate";
 import InProgressCard, { type InProgressCardProps } from "./home/InProgressCard";
 
 interface HomeViewProps extends Omit<InProgressCardProps, "sections" | "isDoneToday" | "today" | "onOpenToday"> {
@@ -12,9 +12,9 @@ interface HomeViewProps extends Omit<InProgressCardProps, "sections" | "isDoneTo
   refreshToken: number;
   /** Today's rows for the empty right side; null until the books have loaded once. */
   onTodayRows?: (rows: TodayRow[] | null) => void;
+  /** The tab open in the panel, if any: Next moves on from it to the row's next tab. */
+  openTabId?: string | null;
 }
-
-const isDoneToday = (lastPracticed: string | null) => (lastPracticed ? isToday(lastPracticed) : false);
 
 /**
  * Home's list: the books being worked through (/api/practice-books) and the
@@ -22,7 +22,7 @@ const isDoneToday = (lastPracticed: string | null) => (lastPracticed ? isToday(l
  * the left column of the practice frame; picking an exercise loads it into
  * the player and the panel beside it.
  */
-export default function HomeView({ refreshToken, onTodayRows, ...cardProps }: HomeViewProps) {
+export default function HomeView({ refreshToken, onTodayRows, openTabId = null, ...cardProps }: HomeViewProps) {
   const [books, setBooks] = useState<PracticeBookCard[]>([]);
   const [items, setItems] = useState<PracticeItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -70,15 +70,16 @@ export default function HomeView({ refreshToken, onTodayRows, ...cardProps }: Ho
   }, [refreshToken, playedTick]);
 
   const sections = useMemo(() => rankHomeSections(books, otherPracticeItems(items), isDoneToday), [books, items]);
-  // Every book's Revise and Now, then Other: what the header counts and Next
-  // steps through. In the day's fixed order, not the list's, so finishing a
+  // Every book's Revise and Now, then Other: what the header counts (a row
+  // counts until its recording and every tab are played) and Next steps
+  // through, recording then tabs. In the day's fixed order, not the list's, so finishing a
   // book (which moves it down the list) doesn't send Next back to the top.
   const rows = useMemo(() => todayRows(daySections(books, otherPracticeItems(items)), isDoneToday), [books, items]);
   useEffect(() => {
     onTodayRows?.(booksLoaded ? rows : null);
   }, [booksLoaded, rows, onTodayRows]);
   const today = rows.length
-    ? { left: rows.filter((r) => !r.played).length, next: nextTodayRow(rows, cardProps.isSelected) }
+    ? { left: rows.filter((r) => !r.done).length, next: nextTodayStep(rows, cardProps.isSelected, openTabId, isDoneToday) }
     : null;
 
   return (
@@ -101,7 +102,7 @@ export default function HomeView({ refreshToken, onTodayRows, ...cardProps }: Ho
               sections={sections}
               isDoneToday={isDoneToday}
               today={today}
-              onOpenToday={(row) => openTodayRow(row, cardProps)}
+              onOpenToday={(step) => openTodayStep(step, cardProps)}
               {...cardProps}
             />
           ) : (

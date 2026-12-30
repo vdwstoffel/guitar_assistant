@@ -24,8 +24,8 @@ interface PracticeItem {
 }
 
 // Enough to order and label a tab; the tab itself loads when it is opened.
-const SCORED_TAB_FIELDS = { id: true, name: true, playbackSpeed: true, sortOrder: true } as const;
-const GP_TAB_FIELDS = { id: true, title: true, playbackSpeed: true, createdAt: true } as const;
+const SCORED_TAB_FIELDS = { id: true, name: true, playbackSpeed: true, sortOrder: true, lastPlayedAt: true } as const;
+const GP_TAB_FIELDS = { id: true, title: true, playbackSpeed: true, createdAt: true, lastPlayedAt: true } as const;
 
 /**
  * The stalest completed track plus one random pick from the rest of the ten

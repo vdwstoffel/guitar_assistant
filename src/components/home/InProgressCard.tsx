@@ -3,10 +3,11 @@
 import { useState } from "react";
 import type { CursorRef } from "@/lib/bookCursor";
 import { getBookCoverUrl } from "@/lib/covers";
-import { hasRowsLeftToday, todayRowLabel, type HomeSection, type PracticeItem, type TodayRow } from "@/lib/homeSections";
+import { hasRowsLeftToday, todayStepLabel, type HomeSection, type PracticeItem, type TodayStep } from "@/lib/homeSections";
 import type { PracticeBookCard, PracticeEntry } from "@/lib/practiceBooks";
 import { practiceTabRow, type PracticeTabRow } from "@/lib/practiceTabs";
 import TabChips from "@/components/tabs/TabChips";
+import { fromEmptySpace } from "./fromEmptySpace";
 import RowTag from "./RowTag";
 
 export type { PracticeItem } from "@/lib/homeSections";
@@ -31,9 +32,9 @@ export interface InProgressCardProps {
   /** Jam tracks and YouTube videos still open in their own sections. */
   onGoToOther: (item: PracticeItem) => void;
   /** How much of today's rows is left, and the one Next opens; null when nothing is in progress. */
-  today?: { left: number; next: TodayRow | null } | null;
-  /** Next: open that row, as a click on it in the list would. */
-  onOpenToday?: (row: TodayRow) => void;
+  today?: { left: number; next: TodayStep | null } | null;
+  /** Next: open that step — a recording as its row would, a tab as its chip would. */
+  onOpenToday?: (step: TodayStep) => void;
 }
 
 const NOTE_PATH =
@@ -87,12 +88,13 @@ export default function InProgressCard(props: InProgressCardProps) {
 }
 
 /**
- * The header's right side: how many of today's rows are left, and Next —
- * the first of them not on screen. Next never moves on by itself.
+ * The header's right side: how many of today's rows are left (recording or a
+ * tab not played yet), and Next — the next thing not played after what's on
+ * screen. Next never moves on by itself.
  */
-function TodayStatus({ left, next, onOpen }: { left: number; next: TodayRow | null; onOpen?: (row: TodayRow) => void }) {
+function TodayStatus({ left, next, onOpen }: { left: number; next: TodayStep | null; onOpen?: (step: TodayStep) => void }) {
   if (left === 0) return <span className="ml-auto text-xs font-normal text-green-400">All played today</span>;
-  const label = next ? todayRowLabel(next) : "";
+  const label = next ? todayStepLabel(next) : "";
   return (
     <span className="ml-auto flex items-center gap-3 min-w-0 font-normal">
       <span className="text-xs text-gray-400 tabular-nums shrink-0">{left} left today</span>
@@ -167,7 +169,7 @@ function BookBlock({ book, isSelected, liveSpeed, isDoneToday, onSelect, onDone,
             selected={isSelected(refOf(book.revise))}
             playedToday={isDoneToday(book.revise.lastPracticed)}
             onSelect={() => onSelect(book.id, refOf(book.revise!))}
-            chips={<Chips book={book} entry={book.revise} onGoToTab={onGoToTab} />}
+            chips={<Chips book={book} entry={book.revise} isDoneToday={isDoneToday} onGoToTab={onGoToTab} />}
           />
         )}
         {book.now ? (
@@ -178,7 +180,7 @@ function BookBlock({ book, isSelected, liveSpeed, isDoneToday, onSelect, onDone,
             speed={speedOf(book.now)}
             playedToday={isDoneToday(book.now.lastPracticed)}
             onSelect={() => onSelect(book.id, refOf(book.now!))}
-            chips={<Chips book={book} entry={book.now} onGoToTab={onGoToTab} />}
+            chips={<Chips book={book} entry={book.now} isDoneToday={isDoneToday} onGoToTab={onGoToTab} />}
             action={<DoneButton title={book.now.title} onDone={() => onDone(book.id, refOf(book.now!))} />}
           />
         ) : (
@@ -192,15 +194,6 @@ function BookBlock({ book, isSelected, liveSpeed, isDoneToday, onSelect, onDone,
     </section>
   );
 }
-
-/**
- * Loads a row from a click anywhere on it that isn't one of its buttons: the
- * title is the row's own button (for the keyboard), the chips and Mark
- * complete do their own thing, and the space between them loads the row.
- */
-const fromEmptySpace = (load: () => void) => (event: React.MouseEvent) => {
-  if (!(event.target as Element).closest("button")) load();
-};
 
 /** Every row's first line is this tall, so the title, page and button stay on it while chips wrap below. */
 const LINE = "h-6 flex items-center";
@@ -281,10 +274,13 @@ function EntryRow({
 function Chips({
   book,
   entry,
+  isDoneToday,
   onGoToTab,
 }: {
   book: PracticeBookCard;
   entry: PracticeEntry;
+  /** A chip played today is struck through, like a row. */
+  isDoneToday: (lastPlayed: string | null) => boolean;
   onGoToTab: (row: PracticeTabRow) => void;
 }) {
   if (entry.tabs.length === 0) return null;
@@ -298,7 +294,15 @@ function Chips({
     bookId: book.id,
     lastPracticed: entry.lastPracticed,
   };
-  return <TabChips tabs={entry.tabs} rowTitle={entry.title} align="end" onOpen={(tab) => onGoToTab(practiceTabRow(source, tab))} />;
+  return (
+    <TabChips
+      tabs={entry.tabs}
+      rowTitle={entry.title}
+      align="end"
+      isDoneToday={isDoneToday}
+      onOpen={(tab) => onGoToTab(practiceTabRow(source, tab))}
+    />
+  );
 }
 
 function Cover({ book }: { book: PracticeBookCard }) {
@@ -413,7 +417,9 @@ function OtherRow({ item, isDoneToday, onGoToOther, onGoToTab }: InProgressCardP
         <span className={`text-sm truncate min-w-0 ${playedToday ? "text-gray-500 line-through" : "text-gray-300"}`}>{item.title}</span>
       </button>
       <div className={CHIPS}>
-        {tabs.length > 0 && <TabChips tabs={tabs} rowTitle={item.title} align="end" onOpen={(tab) => onGoToTab(practiceTabRow(item, tab))} />}
+        {tabs.length > 0 && (
+          <TabChips tabs={tabs} rowTitle={item.title} align="end" isDoneToday={isDoneToday} onOpen={(tab) => onGoToTab(practiceTabRow(item, tab))} />
+        )}
       </div>
       <RowEnd />
     </div>

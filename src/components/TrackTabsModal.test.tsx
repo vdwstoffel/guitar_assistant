@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Track } from "@/types";
 
 const editorProps = vi.hoisted(() => ({ last: null as Record<string, unknown> | null }));
@@ -50,6 +50,24 @@ describe("TrackTabsModal inside the panel (Home)", () => {
   });
 });
 
+describe("TrackTabsModal tells the page which tab it shows (Home's Next)", () => {
+  it("none in the list, then the one picked there with Practice, then none again when closed", () => {
+    const onShownTabChange = vi.fn();
+    render(<TrackTabsModal {...props({ inline: true, onShownTabChange })} />);
+    expect(onShownTabChange).toHaveBeenLastCalledWith(null);
+    fireEvent.click(screen.getByRole("button", { name: "Practice" }));
+    expect(onShownTabChange).toHaveBeenLastCalledWith("t1");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onShownTabChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("a tab picked from outside (a chip, Next) is reported at once", () => {
+    const onShownTabChange = vi.fn();
+    render(<TrackTabsModal {...props({ inline: true, initialPracticeId: "t1", onShownTabChange })} />);
+    expect(onShownTabChange).toHaveBeenLastCalledWith("t1");
+  });
+});
+
 describe("TrackTabsModal docked (Lessons)", () => {
   it("still docks, with its dock buttons", () => {
     const { container } = render(<TrackTabsModal {...props({ initialPracticeId: "t1" })} />);
@@ -68,6 +86,38 @@ describe("TrackTabsModal tab books", () => {
   it("outside a tab book it gets the song scope", () => {
     render(<TrackTabsModal {...props({ inline: true, initialPracticeId: "t1" })} />);
     expect(editorProps.last?.mixScope).toBe("song");
-    expect(editorProps.last?.onPlayingChange).toBeUndefined();
+  });
+});
+
+describe("TrackTabsModal records a scored tab's own play", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    fetchMock = vi.fn(async () => ({ ok: true }) as Response);
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** Plays the open tab for 5 s, then pauses, and returns what was posted. */
+  async function playFiveSeconds() {
+    const onPlayingChange = editorProps.last?.onPlayingChange as (playing: boolean) => void;
+    act(() => onPlayingChange(true));
+    vi.advanceTimersByTime(5000);
+    await act(async () => onPlayingChange(false));
+    return fetchMock.mock.calls.map(([url, init]) => ({ url, body: JSON.parse((init as RequestInit).body as string) }));
+  }
+  const tabOnly = { trackId: null, jamTrackId: null, bookVideoId: null, videoId: null, trackTabId: "t1" };
+
+  it("outside a tab book too, on the tab only, so Home can strike its chip", async () => {
+    render(<TrackTabsModal {...props({ inline: true, initialPracticeId: "t1" })} />);
+    expect(await playFiveSeconds()).toEqual([{ url: "/api/metrics/played", body: tabOnly }]);
+  });
+
+  it("docked in Lessons too: a tab played there counts on Home", async () => {
+    render(<TrackTabsModal {...props({ initialPracticeId: "t1" })} />);
+    expect(await playFiveSeconds()).toEqual([{ url: "/api/metrics/played", body: tabOnly }]);
   });
 });

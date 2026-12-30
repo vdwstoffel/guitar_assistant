@@ -79,4 +79,20 @@ describe("HomeView", () => {
     render(<HomeView {...props} />);
     expect(await screen.findByText("Mark a book In Progress in Lessons and it shows up here.")).toBeTruthy();
   });
+
+  it("counts a row whose recording is played but a tab isn't as still left today", async () => {
+    const now = new Date().toISOString();
+    const book = {
+      id: "b1", name: "Metal Rhythm Guitar Vol. 2", authorId: "a1", authorName: "A", coverTrackPath: null, customCoverPath: null,
+      completedCount: 0, totalCount: 2, revise: null, startTarget: null, complete: false,
+      now: {
+        kind: "track", id: "babylon", title: "Babylon", pdfPage: 64, speed: 100, lastPracticed: now, trackId: null,
+        tabs: [{ id: "v", name: "B - Verse", speed: 100, kind: "alphatex", lastPlayed: null }],
+      },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.includes("practice-books") ? json([book]) : json([]))));
+    render(<HomeView {...props} />);
+    expect(await screen.findByText("1 left today")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next: Babylon · B Verse" })).toBeTruthy();
+  });
 });

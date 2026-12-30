@@ -81,7 +81,7 @@ afterEach(() => {
 describe("a speed-trainer run", () => {
   it("starts from the top: stop, the first pass's speed with its own count-in, then play", () => {
     const { hook, api, last } = setup();
-    act(() => hook.result.current.startTrainer({ step: 2, passes: 1 }, 0.6));
+    act(() => hook.result.current.startTrainer({ step: 2, slower: 1, atSpeed: 1, faster: 1 }, 0.6));
     expect(api.stop).toHaveBeenCalledTimes(1);
     act(() => vi.advanceTimersByTime(FRAMES_MS));
     expect(api.play).toHaveBeenCalledTimes(1);
@@ -95,7 +95,7 @@ describe("a speed-trainer run", () => {
 
   it("moves on when a pass finishes: the next speed, then play after the gap", () => {
     const { hook, api, last } = setup();
-    act(() => hook.result.current.startTrainer({ step: 2, passes: 1 }, 0.6));
+    act(() => hook.result.current.startTrainer({ step: 2, slower: 1, atSpeed: 1, faster: 1 }, 0.6));
     act(() => api.playerStateChanged.fire(STOPPED)); // its own stop
     act(() => vi.advanceTimersByTime(FRAMES_MS)); // its play
     act(() => api.playerStateChanged.fire(PLAYING));
@@ -109,7 +109,7 @@ describe("a speed-trainer run", () => {
 
   it("waits for the rewound cursor to be drawn before playing, at the start and between passes", () => {
     const { hook, api } = setup();
-    act(() => hook.result.current.startTrainer({ step: 2, passes: 1 }, 0.6));
+    act(() => hook.result.current.startTrainer({ step: 2, slower: 1, atSpeed: 1, faster: 1 }, 0.6));
     act(() => vi.advanceTimersByTime(ONE_FRAME_MS));
     expect(api.play).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(FRAMES_MS));
@@ -125,7 +125,7 @@ describe("a speed-trainer run", () => {
 
   it("puts the tab back after the last pass and reports the end", () => {
     const { hook, api, last } = setup();
-    act(() => hook.result.current.startTrainer({ step: 2, passes: 1 }, 0.6));
+    act(() => hook.result.current.startTrainer({ step: 2, slower: 1, atSpeed: 1, faster: 1 }, 0.6));
     act(() => vi.advanceTimersByTime(FRAMES_MS));
     for (let pass = 0; pass < 3; pass++) {
       act(() => api.playerStateChanged.fire(PLAYING));
@@ -143,7 +143,7 @@ describe("a speed-trainer run", () => {
 
   it("calls the next pass off when stopped during the gap", () => {
     const { hook, api, last } = setup();
-    act(() => hook.result.current.startTrainer({ step: 2, passes: 1 }, 0.6));
+    act(() => hook.result.current.startTrainer({ step: 2, slower: 1, atSpeed: 1, faster: 1 }, 0.6));
     act(() => vi.advanceTimersByTime(FRAMES_MS));
     act(() => api.playerStateChanged.fire(PLAYING));
     act(() => api.playerFinished.fire());
@@ -157,7 +157,7 @@ describe("a speed-trainer run", () => {
 
   it("ends when the speed is changed", () => {
     const { hook, api, props, last } = setup();
-    act(() => hook.result.current.startTrainer({ step: 2, passes: 1 }, 0.6));
+    act(() => hook.result.current.startTrainer({ step: 2, slower: 1, atSpeed: 1, faster: 1 }, 0.6));
     hook.rerender({ ...props, speed: 91 });
     expect(last()).toBeNull();
     expect(api.playbackSpeed).toBeCloseTo(0.91);
@@ -165,7 +165,7 @@ describe("a speed-trainer run", () => {
 
   it("ends when playback is stopped from outside mid-pass — an edit reloading the score", () => {
     const { hook, api, last } = setup();
-    act(() => hook.result.current.startTrainer({ step: 2, passes: 2 }, 0.6));
+    act(() => hook.result.current.startTrainer({ step: 2, slower: 2, atSpeed: 2, faster: 2 }, 0.6));
     act(() => api.playerStateChanged.fire(STOPPED)); // its own stop
     act(() => vi.advanceTimersByTime(FRAMES_MS)); // its play
     act(() => api.playerStateChanged.fire(PLAYING));

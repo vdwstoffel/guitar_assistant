@@ -121,7 +121,9 @@ model TrackTab {
   inProgress    Boolean @default(false)
   /// See completed.
   completedAt   DateTime?
-  /// See completed.
+  /// When this tab itself was last played (4 s of playback), in every book:
+  /// Home strikes its chip when it was today. Only in a tab book does it also
+  /// count as the row's play; it never counts as its track's or video's.
   lastPlayedAt  DateTime?
   /// Tab books: the chapter this tab is listed under (a chapter of its
   /// recording's book; the PATCH route enforces that). NULL = uncategorized.

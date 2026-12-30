@@ -6,7 +6,7 @@ import { useTabPlayTracker } from "./useTabPlayTracker";
 const posted = (fetchMock: ReturnType<typeof vi.fn>) =>
   fetchMock.mock.calls.map(([url, init]) => ({ url, body: JSON.parse((init as RequestInit).body as string) }));
 
-describe("useTabPlayTracker (a tab-book tab counts as played)", () => {
+describe("useTabPlayTracker (a scored tab records its own play)", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     vi.useFakeTimers();
@@ -72,7 +72,7 @@ describe("useTabPlayTracker (a tab-book tab counts as played)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("no tab (not a tab book's): nothing is ever posted", async () => {
+  it("no scored tab open: nothing is ever posted", async () => {
     const { result } = renderHook(() => useTabPlayTracker(null));
     act(() => result.current(true));
     vi.advanceTimersByTime(10000);

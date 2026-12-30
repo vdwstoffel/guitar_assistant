@@ -2,7 +2,8 @@
 
 import { createPortal } from "react-dom";
 import {
-  TRAINER_PASSES,
+  TRAINER_AT_SPEED_PASSES,
+  TRAINER_SIDE_PASSES,
   TRAINER_STEP,
   trainerSummary,
   type TrainerSettings,
@@ -77,9 +78,10 @@ function Stepper({
 
 /**
  * The tab players' speed trainer: a click plays the tab a step slower, at
- * its own speed, then a step faster, a few passes each with a bar of click
- * before every one (see `@/lib/tabscore/speedTrainer`). Its shape is set in
- * a menu that opens on hover, like the Loop button's breather.
+ * its own speed, then a step faster — each its own number of passes (1 · 3 ·
+ * 2 by default), with a bar of click before every one (see
+ * `@/lib/tabscore/speedTrainer`). Its shape is set in a menu that opens on
+ * hover, like the Loop button's breather.
  */
 export default function TrainerButton({
   speed,
@@ -134,13 +136,31 @@ export default function TrainerButton({
               onChange={(step) => onSettingsChange({ ...settings, step })}
             />
             <Stepper
-              label="Passes per speed"
-              value={settings.passes}
-              unit=""
-              range={TRAINER_PASSES}
-              lessName="Fewer passes"
-              moreName="More passes"
-              onChange={(passes) => onSettingsChange({ ...settings, passes })}
+              label="Slower"
+              value={settings.slower}
+              unit="×"
+              range={TRAINER_SIDE_PASSES}
+              lessName="Fewer slower passes"
+              moreName="More slower passes"
+              onChange={(slower) => onSettingsChange({ ...settings, slower })}
+            />
+            <Stepper
+              label="At speed"
+              value={settings.atSpeed}
+              unit="×"
+              range={TRAINER_AT_SPEED_PASSES}
+              lessName="Fewer passes at speed"
+              moreName="More passes at speed"
+              onChange={(atSpeed) => onSettingsChange({ ...settings, atSpeed })}
+            />
+            <Stepper
+              label="Faster"
+              value={settings.faster}
+              unit="×"
+              range={TRAINER_SIDE_PASSES}
+              lessName="Fewer faster passes"
+              moreName="More faster passes"
+              onChange={(faster) => onSettingsChange({ ...settings, faster })}
             />
             <div className="px-2 pt-1 pb-1.5 text-[11px] leading-snug text-gray-400">
               {trainerSummary(speed, settings)}

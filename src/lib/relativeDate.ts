@@ -20,3 +20,8 @@ export function isToday(iso: string): boolean {
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate();
 }
+
+/** Played today, for a last-played time that may be missing (never played). */
+export function isPlayedToday(iso: string | null): boolean {
+  return iso !== null && isToday(iso);
+}

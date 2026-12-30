@@ -11,7 +11,7 @@ const TABS = {
     pdfPage: true, completed: true, inProgress: true, completedAt: true, lastPlayedAt: true, chapterId: true,
   },
 } as const;
-const GP_TABS = { select: { id: true, title: true, playbackSpeed: true, createdAt: true } } as const;
+const GP_TABS = { select: { id: true, title: true, playbackSpeed: true, createdAt: true, lastPlayedAt: true } } as const;
 const TRACK = {
   id: true, title: true, trackNumber: true, completed: true, inProgress: true, completedAt: true,
   pdfPage: true, playbackSpeed: true, lastPlayedAt: true, filePath: true,
@@ -34,7 +34,7 @@ type TrackRow = {
     completed: boolean; inProgress: boolean; completedAt: Date | null; lastPlayedAt: Date | null;
     chapterId: string | null;
   }[];
-  gpTabs: { id: string; title: string; playbackSpeed: number | null; createdAt: Date }[];
+  gpTabs: { id: string; title: string; playbackSpeed: number | null; createdAt: Date; lastPlayedAt: Date | null }[];
 };
 type VideoRow = Omit<TrackRow, "trackNumber" | "filePath" | "sourceVideo" | "title"> & {
   title: string | null; filename: string; trackNumber: number | null; sortOrder: number;

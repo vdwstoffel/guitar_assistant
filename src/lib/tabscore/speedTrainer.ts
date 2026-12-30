@@ -2,8 +2,9 @@ import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
 
 /**
  * The speed trainer: one click plays the tab a little slower, at its own
- * speed, then a little faster, each a few times, with a bar of click before
- * every pass — and stops. A practice run only: nothing it plays at is saved.
+ * speed, then a little faster — by default once slower (a warm-up), three
+ * times at speed (where the work is) and twice faster (to push the ceiling)
+ * — with a bar of click before every pass, and stops. A practice run only: nothing it plays at is saved.
  * When the passes feel clean the player raises the tab's speed by hand and
  * runs it again around the new number.
  *
@@ -14,14 +15,22 @@ import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
 export interface TrainerSettings {
   /** Speed-dial points either side of the tab's speed. */
   step: number;
-  /** How many passes at each of the three speeds. */
-  passes: number;
+  /** Passes a step slower, first; 0 skips it. */
+  slower: number;
+  /** Passes at the tab's own speed; at least one. */
+  atSpeed: number;
+  /** Passes a step faster, last; 0 skips it. */
+  faster: number;
 }
 
-export const DEFAULT_TRAINER: TrainerSettings = { step: 2, passes: 2 };
+/** 1 · 3 · 2: little time slow, most at speed, a push faster (user, 2026-12-29). */
+export const DEFAULT_TRAINER: TrainerSettings = { step: 2, slower: 1, atSpeed: 3, faster: 2 };
 
 export const TRAINER_STEP = { min: 1, max: 5 } as const;
-export const TRAINER_PASSES = { min: 1, max: 6 } as const;
+/** Slower and faster passes: none up to six. */
+export const TRAINER_SIDE_PASSES = { min: 0, max: 6 } as const;
+/** Passes at speed: at least one, so a run is never empty. */
+export const TRAINER_AT_SPEED_PASSES = { min: 1, max: 6 } as const;
 
 /** Where a run is, for the button: `pass` counts from 1. */
 export interface TrainerState {
@@ -39,38 +48,44 @@ function wholeIn(value: unknown, range: { min: number; max: number }, fallback: 
 /**
  * Settings read back from storage. Each field stands on its own: one that is
  * missing, out of range or not a whole number falls back to its default
- * without taking the other with it.
+ * without taking the others with it. A setting saved before the three counts
+ * (a single `passes`) keeps its step and gets the default counts.
  */
 export function readTrainerSettings(raw: unknown): TrainerSettings {
   const p = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
   return {
     step: wholeIn(p.step, TRAINER_STEP, DEFAULT_TRAINER.step),
-    passes: wholeIn(p.passes, TRAINER_PASSES, DEFAULT_TRAINER.passes),
+    slower: wholeIn(p.slower, TRAINER_SIDE_PASSES, DEFAULT_TRAINER.slower),
+    atSpeed: wholeIn(p.atSpeed, TRAINER_AT_SPEED_PASSES, DEFAULT_TRAINER.atSpeed),
+    faster: wholeIn(p.faster, TRAINER_SIDE_PASSES, DEFAULT_TRAINER.faster),
   };
 }
 
-/** The three speeds of a run: slower, the tab's own, faster — clamped to the speed control's range. */
-function threeSpeeds(baseSpeed: number, settings: TrainerSettings): [number, number, number] {
+/**
+ * A run's speeds with their passes: slower, the tab's own, faster — clamped
+ * to the speed control's range. A speed with no passes is left out.
+ */
+function legs(baseSpeed: number, settings: TrainerSettings): { speed: number; passes: number }[] {
   const base = clampPlaybackSpeed(baseSpeed);
   return [
-    clampPlaybackSpeed(base - settings.step),
-    base,
-    clampPlaybackSpeed(base + settings.step),
-  ];
+    { speed: clampPlaybackSpeed(base - settings.step), passes: settings.slower },
+    { speed: base, passes: settings.atSpeed },
+    { speed: clampPlaybackSpeed(base + settings.step), passes: settings.faster },
+  ].filter((leg) => leg.passes > 0);
 }
 
 /**
- * Every pass of a run, in order. Always three speeds × `passes` long — near
- * the ends of the speed range a clamped speed simply repeats.
+ * Every pass of a run, in order: slower, at speed, faster, each its own
+ * number of times. Near the ends of the speed range a clamped speed simply
+ * repeats; no pass is dropped.
  */
 export function trainerSpeeds(baseSpeed: number, settings: TrainerSettings): number[] {
-  return threeSpeeds(baseSpeed, settings).flatMap((speed) => Array<number>(settings.passes).fill(speed));
+  return legs(baseSpeed, settings).flatMap(({ speed, passes }) => Array<number>(passes).fill(speed));
 }
 
-/** The run in a line, for the settings menu: "88 → 90 → 92, 2× each". */
+/** The run in a line, for the settings menu: "88 ×1 → 90 ×3 → 92 ×2". */
 export function trainerSummary(baseSpeed: number, settings: TrainerSettings): string {
-  const times = settings.passes === 1 ? "once each" : `${settings.passes}× each`;
-  return `${threeSpeeds(baseSpeed, settings).join(" → ")}, ${times}`;
+  return legs(baseSpeed, settings).map(({ speed, passes }) => `${speed} ×${passes}`).join(" → ");
 }
 
 /**

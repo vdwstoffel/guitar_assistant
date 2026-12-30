@@ -37,7 +37,7 @@ describe("shapePracticeBook", () => {
           lastPlayedAt: new Date("2026-12-20T10:00:00Z"),
           sourceVideoLastPlayedAt: new Date("2026-12-24T10:00:00Z"),
           tabs: [tab("verse", 1, { name: "Verse", playbackSpeed: 80 }), tab("intro", 0, { name: "Intro" })],
-          gpTabs: [{ id: "gp", title: "Full song", playbackSpeed: 70, createdAt: new Date("2026-12-01") }],
+          gpTabs: [{ id: "gp", title: "Full song", playbackSpeed: 70, createdAt: new Date("2026-12-01"), lastPlayedAt: null }],
         }),
       ],
     }));
@@ -45,13 +45,27 @@ describe("shapePracticeBook", () => {
       kind: "track", id: "babylon", title: "Babylon", pdfPage: 64, speed: 100,
       lastPracticed: "2026-12-24T10:00:00.000Z", trackId: null,
       tabs: [
-        { id: "intro", name: "Intro", speed: 100, kind: "alphatex" },
-        { id: "verse", name: "Verse", speed: 80, kind: "alphatex" },
-        { id: "gp", name: "Full song", speed: 70, kind: "gp" },
+        { id: "intro", name: "Intro", speed: 100, kind: "alphatex", lastPlayed: null },
+        { id: "verse", name: "Verse", speed: 80, kind: "alphatex", lastPlayed: null },
+        { id: "gp", name: "Full song", speed: 70, kind: "gp", lastPlayed: null },
       ],
     });
     expect(card.revise).toMatchObject({ kind: "track", id: "demons", title: "Demon's Waltz", pdfPage: 61 });
     expect(card).toMatchObject({ complete: false, startTarget: null, completedCount: 1, totalCount: 2 });
+  });
+
+  it("a tab played today shows on its chip, not on its row (outside a tab book)", () => {
+    const card = shapePracticeBook(src({
+      tracks: [
+        t("babylon", 1, {
+          inProgress: true,
+          tabs: [tab("verse", 0, { lastPlayedAt: new Date("2026-12-29T09:00:00.000Z") })],
+          gpTabs: [{ id: "gp", title: "Full song", playbackSpeed: null, createdAt: new Date("2026-12-01"), lastPlayedAt: "2026-12-29T10:00:00.000Z" }],
+        }),
+      ],
+    }));
+    expect(card.now?.lastPracticed).toBeNull();
+    expect(card.now?.tabs.map((x) => x.lastPlayed)).toEqual(["2026-12-29T09:00:00.000Z", "2026-12-29T10:00:00.000Z"]);
   });
 
   it("gives each entry the speed its recording or video plays at: 100 when never set", () => {

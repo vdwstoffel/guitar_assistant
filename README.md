@@ -6,7 +6,7 @@ A self-hosted web app for practising guitar from method books, play-along tracks
 
 ### Home
 - **Daily practice list**: every book in progress gets a **Revise** row (the exercise finished last) and a **Now** row (the current one), each with tab chips and **Mark complete**. Clicking a row loads its recording and opens the book at its page, right there on Home. A chip opens just the tab.
-- **What's left today**: the header counts the rows you haven't played today, and **Next** loads the next one. With nothing loaded, the panel lists what's left. Rows you've already played are struck through.
+- **What's left today**: the header counts the rows not finished today (the recording and every tab), and **Next** opens the next thing not played. With nothing loaded, the panel lists what's left, each row with its tab chips. Rows and chips you've already played today are struck through, so a skipped tab stands out.
 - **Practise from tabs**: for books recorded as one long take, the book's tabs become its exercises, each with its own chapter, page and progress. Turn it on in the book's Edit dialog.
 
 ### Lessons
@@ -43,7 +43,7 @@ A self-hosted web app for practising guitar from method books, play-along tracks
   - Loop a dragged section with a one-bar breather between passes.
   - Click and count-in.
   - Speed from 10–200%, saved per tab.
-  - **🎯 Trainer** drills a step below, at and above the tab's speed.
+  - **🎯 Trainer** drills the tab once a step below its speed, three times at it and twice above (each count adjustable).
 - Press `?` for every key.
 
 ### Songs (songwriting)

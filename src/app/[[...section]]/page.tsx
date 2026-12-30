@@ -43,7 +43,8 @@ import { createHomeSelector } from "@/lib/practice/homeSelector";
 import { runHomeAction } from "@/lib/practice/homeActions";
 import type { CursorRef } from "@/lib/bookCursor";
 import type { PracticeBookCard } from "@/lib/practiceBooks";
-import { openTodayRow, type PracticeItem, type TodayRow } from "@/lib/homeSections";
+import { openTodayRow, todayTabRow, type PracticeItem, type TodayRow } from "@/lib/homeSections";
+import { isPlayedToday } from "@/lib/relativeDate";
 import BookVideoSwitch from "@/components/BookVideoSwitch";
 import type { PracticeTabRow } from "@/lib/practiceTabs";
 import AddRecordingButton from "@/components/gp/AddRecordingButton";
@@ -322,6 +323,10 @@ export default function Home() {
   // Home: the tab shown in the practice panel, in place of the book or the
   // video (null shows those). Lessons opens tabs in its docked window.
   const [homeTab, setHomeTab] = useState<{ owner: TabOwner; tabId: string | null } | null>(null);
+  // The tab Home's panel actually shows — homeTab.tabId is only the one it
+  // opened on; a Practice click in its Guitar Tabs list changes it. Next
+  // moves on from this one.
+  const [homeShownTabId, setHomeShownTabId] = useState<string | null>(null);
   // The tab last shown on Home for each exercise, so Tab reopens it.
   const homeLastTabRef = useRef(new Map<string, string>());
   // A tab saved from Home's panel: refetch the list once the save lands, so
@@ -2986,6 +2991,7 @@ export default function Home() {
       tabBook={isTabBookOwner(homeTab.owner)}
       inline
       initialPracticeId={homeTab.tabId}
+      onShownTabChange={setHomeShownTabId}
       onClose={() => {
         setHomeTab(null);
         // A GP file deleted or the link switched in the list: refresh the chips.
@@ -3042,7 +3048,9 @@ export default function Home() {
       empty={activeSection === 'home' && !homeOwner && !practiceItem && homeTodayRows?.length ? (
         <LeftToday
           rows={homeTodayRows}
+          isDoneToday={isPlayedToday}
           onOpen={(row) => openTodayRow(row, { onSelect: handleHomeSelect, onGoToOther: handleHomeGoToOther })}
+          onOpenTab={(row, tab) => handleGoToTabFromHome(todayTabRow(row, tab))}
         />
       ) : null}
     />
@@ -3076,6 +3084,7 @@ export default function Home() {
               onOpenBook={handleHomeOpenBook}
               onGoToOther={handleHomeGoToOther}
               onTodayRows={setHomeTodayRows}
+              openTabId={homeTab ? homeShownTabId : null}
             />
           }
           player={playerDock}

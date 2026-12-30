@@ -20,7 +20,8 @@ import { linkedTrackSpeed } from "@/lib/speedLink";
 interface TrackTabsModalProps {
   /**
    * The owner sits in a tab book: its scored tab plays with the click and
-   * count-in on, and playing it counts as practised.
+   * count-in on, and playing it counts as that exercise's play. (Every
+   * scored tab records its own play either way.)
    */
   tabBook?: boolean;
   /** The exercise whose tabs these are: a lesson audio track or a lesson video. */
@@ -65,6 +66,11 @@ interface TrackTabsModalProps {
    * open tab both fill the container this is put in.
    */
   inline?: boolean;
+  /**
+   * Told which tab is open (null in the list) each time that changes, however
+   * it was opened — Home's Next moves on from it. Pass a stable function.
+   */
+  onShownTabChange?: (tabId: string | null) => void;
 }
 
 // Where the editor sits relative to the page behind it. Tabs are written
@@ -127,6 +133,7 @@ export default function TrackTabsModal({
   dockStorageKey = DOCK_KEY,
   defaultDock = "left",
   inline = false,
+  onShownTabChange,
   tabBook = false,
 }: TrackTabsModalProps) {
   const [tabs, setTabs] = useState<TrackTab[]>(owner.tabs ?? []);
@@ -174,14 +181,17 @@ export default function TrackTabsModal({
     if (initialPracticeId) setPracticeId(initialPracticeId);
   }, [initialPracticeId]);
   const closePractice = () => (initialPracticeId ? onClose() : setPracticeId(null));
+  useEffect(() => {
+    onShownTabChange?.(practiceId);
+  }, [practiceId, onShownTabChange]);
   const practiceRow = useMemo<TrackTabRow | null>(
     () => rows.find((r) => r.id === practiceId) ?? null,
     [rows, practiceId],
   );
-  // Counts the open scored tab as played (tab books only: null tracks nothing).
-  const onTabPlayingChange = useTabPlayTracker(
-    tabBook && practiceRow?.kind === "alphatex" ? practiceRow.id : null,
-  );
+  // Records that the open scored tab was played, on the tab itself, so Home
+  // can strike its chip. Only in a tab book does that also count as the row
+  // (the tab IS the row there); elsewhere the song's own play is untouched.
+  const onTabPlayingChange = useTabPlayTracker(practiceRow?.kind === "alphatex" ? practiceRow.id : null);
   // Read on mount rather than in the initialiser: this component renders on
   // the server too, where localStorage does not exist.
   const widthStorageKey = dockStorageKey === DOCK_KEY ? WIDTH_KEY : `${dockStorageKey}Width`;
@@ -561,7 +571,7 @@ export default function TrackTabsModal({
                   initialShowSource={false}
                   onSave={(patch) => handleSaveFromPlayer(practiceRow.id, patch)}
                   mixScope={tabBook ? "exercise" : "song"}
-                  onPlayingChange={tabBook ? onTabPlayingChange : undefined}
+                  onPlayingChange={onTabPlayingChange}
                 />
               ) : (
                 <GpSongPlayer

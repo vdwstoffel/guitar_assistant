@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { HomeSection, TodayRow } from "@/lib/homeSections";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { HomeSection, TodayRow, TodayStep } from "@/lib/homeSections";
 import type { PracticeBookCard, PracticeEntry } from "@/lib/practiceBooks";
 import InProgressCard from "./InProgressCard";
 
@@ -10,14 +10,14 @@ afterEach(cleanup);
 const babylon: PracticeEntry = {
   kind: "track", id: "babylon", title: "Babylon", pdfPage: 64, speed: 100, lastPracticed: null, trackId: null,
   tabs: [
-    { id: "intro", name: "Intro riff", speed: 100, kind: "alphatex" },
-    { id: "verse", name: "Verse", speed: 80, kind: "alphatex" },
-    { id: "gp", name: "Full song", speed: 100, kind: "gp" },
+    { id: "intro", name: "Intro riff", speed: 100, kind: "alphatex", lastPlayed: null },
+    { id: "verse", name: "Verse", speed: 80, kind: "alphatex", lastPlayed: null },
+    { id: "gp", name: "Full song", speed: 100, kind: "gp", lastPlayed: null },
   ],
 };
 const demons: PracticeEntry = {
   kind: "track", id: "demons", title: "Demon's Waltz", pdfPage: 61, speed: 100, lastPracticed: null, trackId: null,
-  tabs: [{ id: "d1", name: "Main riff", speed: 100, kind: "alphatex" }],
+  tabs: [{ id: "d1", name: "Main riff", speed: 100, kind: "alphatex", lastPlayed: null }],
 };
 const card = (over: Partial<PracticeBookCard> = {}): PracticeBookCard => ({
   id: "book1", name: "Metal Rhythm Guitar Vol. 2", authorId: "a1", authorName: "Rob Thorpe",
@@ -182,8 +182,8 @@ describe("InProgressCard — every book open", () => {
 
   it("shortens a chip's label, keeping the full name as its name", () => {
     const now = { ...babylon, tabs: [
-      { id: "a", name: "A - Intro", speed: 100, kind: "alphatex" as const },
-      { id: "b", name: "Babylon - Solo", speed: 90, kind: "alphatex" as const },
+      { id: "a", name: "A - Intro", speed: 100, kind: "alphatex" as const, lastPlayed: null },
+      { id: "b", name: "Babylon - Solo", speed: 90, kind: "alphatex" as const, lastPlayed: null },
     ] };
     renderCard(sections(card({ now })));
     const intro = screen.getByRole("button", { name: "A - Intro" });
@@ -297,7 +297,7 @@ describe("InProgressCard — Other", () => {
     const jam = {
       trackId: null, jamTrackId: "j1", bookVideoId: null, videoId: null, title: "Paranoid",
       bookName: null, authorId: null, bookId: null, lastPracticed: null, isRevisit: false,
-      tabs: [{ id: "g", name: "Paranoid (Gtr 1)", speed: 100, kind: "gp" as const }],
+      tabs: [{ id: "g", name: "Paranoid (Gtr 1)", speed: 100, kind: "gp" as const, lastPlayed: null }],
     };
     const props = renderCard([{ kind: "other", items: [jam] }]);
     const chip = screen.getByRole("button", { name: "Paranoid (Gtr 1) (Guitar Pro)" });
@@ -312,7 +312,7 @@ describe("InProgressCard — Other", () => {
     const jam = {
       trackId: null, jamTrackId: "j1", bookVideoId: null, videoId: null, title: "Paranoid",
       bookName: null, authorId: null, bookId: null, lastPracticed: null, isRevisit: false,
-      tabs: [{ id: "g", name: "Paranoid (Gtr 1)", speed: 100, kind: "gp" as const }],
+      tabs: [{ id: "g", name: "Paranoid (Gtr 1)", speed: 100, kind: "gp" as const, lastPlayed: null }],
     };
     renderCard([{ kind: "other", items: [jam] }]);
     expect(screen.getByRole("button", { name: /Gtr 1/ }).parentElement!.className).toContain("text-right");
@@ -338,17 +338,82 @@ describe("InProgressCard — Other", () => {
   });
 });
 
+describe("InProgressCard — tab chips played today", () => {
+  const today = (d: string | null) => d === "today";
+  const nowPlayed: PracticeEntry = {
+    ...babylon,
+    tabs: [
+      { id: "intro", name: "Intro riff", speed: 100, kind: "alphatex", lastPlayed: null },
+      { id: "verse", name: "Verse", speed: 80, kind: "alphatex", lastPlayed: "today" },
+      { id: "gp", name: "Full song", speed: 100, kind: "gp", lastPlayed: "yesterday" },
+    ],
+  };
+  const revisePlayed: PracticeEntry = { ...demons, tabs: [{ id: "d1", name: "Main riff", speed: 100, kind: "alphatex", lastPlayed: "today" }] };
+
+  it("strikes through a chip played today, on Now and on Revise", () => {
+    renderCard(sections(card({ now: nowPlayed, revise: revisePlayed })), { isDoneToday: today });
+    const verse = screen.getByRole("button", { name: "Verse, 80%, played today" });
+    expect(within(verse).getByText("Verse").className).toContain("line-through");
+    expect(within(verse).getByText("Verse").className).toContain("text-gray-500");
+    const main = screen.getByRole("button", { name: "Main riff, played today" });
+    expect(within(main).getByText("Main riff").className).toContain("line-through");
+  });
+
+  it("leaves chips not played today alone, yesterday's too", () => {
+    renderCard(sections(card({ now: nowPlayed, revise: revisePlayed })), { isDoneToday: today });
+    const intro = screen.getByRole("button", { name: "Intro riff" });
+    expect(within(intro).getByText("Intro riff").className).not.toContain("line-through");
+    const gp = screen.getByRole("button", { name: "Full song (Guitar Pro)" });
+    expect(within(gp).getByText("Full song").className).not.toContain("line-through");
+  });
+
+  it("keeps a struck chip's slowed speed readable, not struck", () => {
+    renderCard(sections(card({ now: nowPlayed, revise: revisePlayed })), { isDoneToday: today });
+    const speed = within(screen.getByRole("button", { name: /^Verse, 80%/ })).getByText("80");
+    expect(speed.className).not.toContain("line-through");
+    expect(speed.className).toContain("text-amber-400");
+  });
+
+  it("a played chip does not strike its row", () => {
+    renderCard(sections(card({ now: nowPlayed, revise: revisePlayed })), { isDoneToday: today });
+    expect(screen.getByText("Babylon").className).not.toContain("line-through");
+    expect(screen.getByText("Demon's Waltz").className).not.toContain("line-through");
+  });
+
+  it("strikes a jam track's Guitar Pro chip played today", () => {
+    const jam = {
+      trackId: null, jamTrackId: "j1", bookVideoId: null, videoId: null, title: "Paranoid",
+      bookName: null, authorId: null, bookId: null, lastPracticed: null, isRevisit: false,
+      tabs: [{ id: "g", name: "Paranoid (Gtr 1)", speed: 100, kind: "gp" as const, lastPlayed: "today" }],
+    };
+    renderCard([{ kind: "other", items: [jam] }], { isDoneToday: today });
+    const chip = screen.getByRole("button", { name: "Paranoid (Gtr 1) (Guitar Pro), played today" });
+    expect(within(chip).getByText("(Gtr 1)").className).toContain("line-through");
+  });
+});
+
 describe("InProgressCard — what's left today", () => {
-  const demonsRow: TodayRow = { kind: "book", role: "revise", bookId: "book1", bookName: "Metal Rhythm Guitar Vol. 2", entry: demons, played: false };
+  const demonsRow: TodayRow = { kind: "book", role: "revise", bookId: "book1", bookName: "Metal Rhythm Guitar Vol. 2", authorId: "a1", entry: demons, played: false, done: false };
+  const demonsStep: TodayStep = { row: demonsRow, tab: null };
 
   it("counts what's left and offers Next, which opens that row", () => {
     const onOpenToday = vi.fn();
-    renderCard(sections(card()), { today: { left: 3, next: demonsRow }, onOpenToday });
+    renderCard(sections(card()), { today: { left: 3, next: demonsStep }, onOpenToday });
     expect(screen.getByText("3 left today")).toBeTruthy();
     const next = screen.getByRole("button", { name: "Next: Demon's Waltz" });
     expect(next.textContent).toBe("Next: Demon's Waltz\u25B6\uFE0E");
     fireEvent.click(next);
-    expect(onOpenToday).toHaveBeenCalledWith(demonsRow);
+    expect(onOpenToday).toHaveBeenCalledWith(demonsStep);
+  });
+
+  it("names a tab as Next by its row and short label, and opens that step", () => {
+    const babylonRow: TodayRow = { ...demonsRow, role: "now", entry: babylon, played: true };
+    const verse = babylon.tabs[1];
+    const step: TodayStep = { row: babylonRow, tab: verse };
+    const onOpenToday = vi.fn();
+    renderCard(sections(card()), { today: { left: 1, next: step }, onOpenToday });
+    fireEvent.click(screen.getByRole("button", { name: "Next: Babylon · Verse" }));
+    expect(onOpenToday).toHaveBeenCalledWith(step);
   });
 
   it("has no Next when the only row left is the one on screen", () => {
@@ -369,8 +434,14 @@ describe("InProgressCard — what's left today", () => {
 });
 
 describe("InProgressCard — books with rows left today", () => {
-  const played = (e: PracticeEntry): PracticeEntry => ({ ...e, lastPracticed: "today" });
+  const played = (e: PracticeEntry): PracticeEntry => ({ ...e, lastPracticed: "today", tabs: e.tabs.map((t) => ({ ...t, lastPlayed: "today" })) });
   const isDoneToday = (d: string | null) => d === "today";
+
+  it("keeps a book marked while a tab on its played rows is left", () => {
+    const tabLeft = card({ id: "T", name: "Tab left book", revise: played(demons), now: { ...played(babylon), tabs: babylon.tabs } });
+    renderCard(sections(tabLeft), { isDoneToday });
+    expect(screen.getByRole("region", { name: "Tab left book" }).dataset.today).toBe("left");
+  });
 
   it("marks a book with a row still to play today, so it stands out from the played ones", () => {
     const left = card({ id: "L", name: "Left book", revise: played(demons) });

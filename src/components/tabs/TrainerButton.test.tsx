@@ -55,23 +55,40 @@ describe("TrainerButton", () => {
     renderButton();
     hover(screen.getByRole("button", { name: "Speed trainer" }));
     const menu = screen.getByRole("menu", { name: "Speed trainer" });
-    expect(menu.textContent).toContain("88 → 90 → 92, 2× each");
+    expect(menu.textContent).toContain("88 ×1 → 90 ×3 → 92 ×2");
   });
 
-  it("changes the step and the passes", () => {
+  it("has a pass count for each speed: slower, at speed, faster", () => {
+    renderButton();
+    hover(screen.getByRole("button", { name: "Speed trainer" }));
+    const menu = screen.getByRole("menu", { name: "Speed trainer" });
+    for (const label of ["Slower", "At speed", "Faster"]) expect(menu.textContent).toContain(label);
+    expect(menu.textContent).not.toContain("Passes per speed");
+  });
+
+  it("changes the step and each count on its own", () => {
     const { onSettingsChange } = renderButton();
     hover(screen.getByRole("button", { name: "Speed trainer" }));
     fireEvent.click(screen.getByRole("button", { name: "Bigger step" }));
-    expect(onSettingsChange).toHaveBeenLastCalledWith({ step: 3, passes: 2 });
-    fireEvent.click(screen.getByRole("button", { name: "Fewer passes" }));
-    expect(onSettingsChange).toHaveBeenLastCalledWith({ step: 2, passes: 1 });
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ step: 3, slower: 1, atSpeed: 3, faster: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "Fewer slower passes" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ step: 2, slower: 0, atSpeed: 3, faster: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "More passes at speed" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ step: 2, slower: 1, atSpeed: 4, faster: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "More faster passes" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ step: 2, slower: 1, atSpeed: 3, faster: 3 });
   });
 
-  it("stops each setting at its limits", () => {
-    renderButton({ settings: { step: 1, passes: 6 } });
+  it("stops each setting at its limits: at speed never below one, slower and faster down to none", () => {
+    renderButton({ settings: { step: 1, slower: 0, atSpeed: 1, faster: 6 } });
     hover(screen.getByRole("button", { name: "Speed trainer" }));
-    expect((screen.getByRole("button", { name: "More passes" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Smaller step" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Bigger step" }) as HTMLButtonElement).disabled).toBe(false);
+    const disabled = (name: string) => (screen.getByRole("button", { name }) as HTMLButtonElement).disabled;
+    expect(disabled("Fewer slower passes")).toBe(true);
+    expect(disabled("Fewer passes at speed")).toBe(true);
+    expect(disabled("More faster passes")).toBe(true);
+    expect(disabled("Smaller step")).toBe(true);
+    expect(disabled("Bigger step")).toBe(false);
+    expect(disabled("More slower passes")).toBe(false);
+    expect(disabled("Fewer faster passes")).toBe(false);
   });
 });

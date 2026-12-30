@@ -23,6 +23,7 @@ export interface TrackTab {
   completed?: boolean;
   inProgress?: boolean;
   completedAt?: string | null;
+  /** When this tab itself was last played, in every book (Home strikes its chip). Never its track's or video's play. */
   lastPlayedAt?: string | null;
 }
 

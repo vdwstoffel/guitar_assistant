@@ -86,7 +86,7 @@ describe("reading back what was stored", () => {
       countIn: true,
       previewNotes: false,
       breather: 0,
-      trainer: { step: 3, passes: 4 },
+      trainer: { step: 3, slower: 2, atSpeed: 4, faster: 1 },
     });
     const raw = localStorage.getItem(KEY)!;
     expect(JSON.parse(raw)).toEqual({
@@ -96,7 +96,7 @@ describe("reading back what was stored", () => {
       countIn: true,
       previewNotes: false,
       breather: 0,
-      trainer: { step: 3, passes: 4 },
+      trainer: { step: 3, slower: 2, atSpeed: 4, faster: 1 },
     });
   });
 
@@ -254,20 +254,28 @@ describe("the breather", () => {
 });
 
 describe("the speed trainer", () => {
-  it("steps 2% with 2 passes by default, and for prefs saved before it existed", () => {
-    expect(DEFAULT_MIX.trainer).toEqual({ step: 2, passes: 2 });
+  it("steps 2% with 1 slower, 3 at speed and 2 faster passes by default, and for prefs saved before it existed", () => {
+    expect(DEFAULT_MIX.trainer).toEqual({ step: 2, slower: 1, atSpeed: 3, faster: 2 });
     installStorage();
     localStorage.setItem(KEY, JSON.stringify({ volume: 0.5, metronome: 0.6, metronomeOn: true, countIn: true }));
     return freshModule().then((mod) => {
-      expect(mod.getMix().trainer).toEqual({ step: 2, passes: 2 });
+      expect(mod.getMix().trainer).toEqual({ step: 2, slower: 1, atSpeed: 3, faster: 2 });
     });
   });
 
   it("reads back what was chosen", () => {
     installStorage();
+    localStorage.setItem(KEY, JSON.stringify({ ...DEFAULT_MIX, trainer: { step: 3, slower: 0, atSpeed: 4, faster: 2 } }));
+    return freshModule().then((mod) => {
+      expect(mod.getMix().trainer).toEqual({ step: 3, slower: 0, atSpeed: 4, faster: 2 });
+    });
+  });
+
+  it("a trainer saved with the old single pass count keeps its step and gets 1·3·2", () => {
+    installStorage();
     localStorage.setItem(KEY, JSON.stringify({ ...DEFAULT_MIX, trainer: { step: 3, passes: 4 } }));
     return freshModule().then((mod) => {
-      expect(mod.getMix().trainer).toEqual({ step: 3, passes: 4 });
+      expect(mod.getMix().trainer).toEqual({ step: 3, slower: 1, atSpeed: 3, faster: 2 });
     });
   });
 
@@ -275,17 +283,17 @@ describe("the speed trainer", () => {
     installStorage();
     localStorage.setItem(KEY, JSON.stringify({ ...DEFAULT_MIX, trainer: "junk" }));
     return freshModule().then((mod) => {
-      expect(mod.getMix().trainer).toEqual({ step: 2, passes: 2 });
+      expect(mod.getMix().trainer).toEqual({ step: 2, slower: 1, atSpeed: 3, faster: 2 });
     });
   });
 
   it("is one setting for every tab: set in the exercise scope, songs get it too", async () => {
     installStorage();
     const m = await freshModule();
-    m.setMix({ ...m.getMix("exercise"), trainer: { step: 1, passes: 3 } }, "exercise");
-    expect(m.getMix("song").trainer).toEqual({ step: 1, passes: 3 });
+    m.setMix({ ...m.getMix("exercise"), trainer: { step: 1, slower: 0, atSpeed: 5, faster: 1 } }, "exercise");
+    expect(m.getMix("song").trainer).toEqual({ step: 1, slower: 0, atSpeed: 5, faster: 1 });
     const again = await freshModule();
-    expect(again.getMix("exercise").trainer).toEqual({ step: 1, passes: 3 });
+    expect(again.getMix("exercise").trainer).toEqual({ step: 1, slower: 0, atSpeed: 5, faster: 1 });
   });
 });
 
