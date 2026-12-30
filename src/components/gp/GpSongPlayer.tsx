@@ -14,6 +14,7 @@ import GpSectionsPanel from "./GpSectionsPanel";
 import GpTrackMixer from "./GpTrackMixer";
 import PitchControl from "./PitchControl";
 import { pitchedTracks } from "@/lib/gp/pitchShift";
+import { showTabOnly } from "@/lib/gp/tabOnly";
 import { gpFileUrl } from "@/lib/gp/fileUrl";
 import { channelsOf, toTrackMix } from "@/lib/gp/trackMix";
 import type { BarRange } from "./useAlphaTabPlayback";
@@ -751,6 +752,9 @@ export default function GpSongPlayer({
         // resolves, because the tracks do not exist until then.
         api.scoreLoaded.on((score: any) => {
           if (destroyed) return;
+          // Tab only, whatever the file chose; before the first draw, and
+          // every Part switch's renderTracks reuses the same staves.
+          showTabOnly(score.tracks);
           const index = Math.min(Math.max(trackIndex, 0), (score.tracks?.length ?? 1) - 1);
           const track = score.tracks?.[index];
           if (track) {
