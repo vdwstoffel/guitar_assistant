@@ -181,7 +181,7 @@ function BookBlock({ book, isSelected, liveSpeed, isDoneToday, onSelect, onDone,
             playedToday={isDoneToday(book.now.lastPracticed)}
             onSelect={() => onSelect(book.id, refOf(book.now!))}
             chips={<Chips book={book} entry={book.now} isDoneToday={isDoneToday} onGoToTab={onGoToTab} />}
-            action={<DoneButton title={book.now.title} onDone={() => onDone(book.id, refOf(book.now!))} />}
+            action={<DoneButton title={book.now.title} speed={speedOf(book.now)} onDone={() => onDone(book.id, refOf(book.now!))} />}
           />
         ) : (
           <div className="flex items-center gap-2.5 px-2 py-1.5">
@@ -322,17 +322,24 @@ function Cover({ book }: { book: PracticeBookCard }) {
 /**
  * Mark complete: the exercise is finished (not "done for today" — playing
  * it is what counts for today); the server marks the next exercise.
+ * Held back while the row plays below 100% — the same speed the row shows,
+ * which for a linked recording is its slowest tab. Faster than 100% is fine.
  */
-function DoneButton({ title, onDone }: { title: string; onDone: () => Promise<void> }) {
+function DoneButton({ title, speed, onDone }: { title: string; speed: number; onDone: () => Promise<void> }) {
+  const tooSlow = speed < 100;
   return (
-    <PendingButton
-      onClick={onDone}
-      ariaLabel={`Mark ${title} complete`}
-      title="Mark it complete and move on to the next one"
-      className="shrink-0 text-xs px-2 py-0.5 rounded border border-green-700/80 text-green-300 hover:bg-green-700/20 disabled:opacity-50"
-    >
-      Mark complete
-    </PendingButton>
+    // The reason sits on a wrapper: some browsers show no tooltip on a disabled button.
+    <span className="contents" title={tooSlow ? `Get it to 100% first — it plays at ${speed}%` : undefined}>
+      <PendingButton
+        onClick={onDone}
+        disabled={tooSlow}
+        ariaLabel={`Mark ${title} complete`}
+        title={tooSlow ? undefined : "Mark it complete and move on to the next one"}
+        className="shrink-0 text-xs px-2 py-0.5 rounded border border-green-700/80 text-green-300 hover:bg-green-700/20 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+      >
+        Mark complete
+      </PendingButton>
+    </span>
   );
 }
 
@@ -354,12 +361,15 @@ function StartButton({ title, onStart }: { title: string; onStart: () => Promise
  */
 function PendingButton({
   onClick,
+  disabled = false,
   ariaLabel,
   title,
   className,
   children,
 }: {
   onClick: () => Promise<void>;
+  /** Not available at all right now (as opposed to busy saving). */
+  disabled?: boolean;
   ariaLabel?: string;
   title?: string;
   className: string;
@@ -377,10 +387,10 @@ function PendingButton({
       <button
         aria-label={ariaLabel}
         title={title}
-        disabled={pending}
+        disabled={pending || disabled}
         className={className}
         onClick={async () => {
-          if (pending) return;
+          if (pending || disabled) return;
           setPending(true);
           setFailed(false);
           try {

@@ -132,6 +132,30 @@ describe("InProgressCard — every book open", () => {
     expect((done as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("holds Mark complete back while Now plays below 100%, saying why", () => {
+    const props = renderCard(sections(card({ now: { ...babylon, speed: 88 } })));
+    const done = screen.getByRole("button", { name: "Mark Babylon complete" }) as HTMLButtonElement;
+    expect(done.disabled).toBe(true);
+    fireEvent.click(done);
+    expect(props.onDone).not.toHaveBeenCalled();
+    expect(done.closest("[title]")?.getAttribute("title")).toBe("Get it to 100% first — it plays at 88%");
+  });
+
+  it("lets Mark complete through at 100% or faster", () => {
+    renderCard(sections(card({ now: { ...babylon, speed: 110 } })));
+    expect((screen.getByRole("button", { name: "Mark Babylon complete" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("follows the player's speed: back to 100% frees Mark complete, slowed down holds it", () => {
+    renderCard(sections(card({ now: { ...babylon, speed: 88 } })), {
+      liveSpeed: (ref: { id: string }) => (ref.id === "babylon" ? 100 : null),
+    });
+    expect((screen.getByRole("button", { name: "Mark Babylon complete" }) as HTMLButtonElement).disabled).toBe(false);
+    cleanup();
+    renderCard(sections(card()), { liveSpeed: (ref: { id: string }) => (ref.id === "babylon" ? 75 : null) });
+    expect((screen.getByRole("button", { name: "Mark Babylon complete" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("shows the recording's speed beside the title when it isn't 100%", () => {
     renderCard(sections(card({ now: { ...babylon, speed: 70 }, revise: { ...demons, speed: 85 } })));
     expect(screen.getByText("Babylon").closest("[data-row]")?.textContent).toContain("70%");

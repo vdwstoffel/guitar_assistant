@@ -5,7 +5,7 @@ A self-hosted web app for practising guitar from method books, play-along tracks
 ## Features
 
 ### Home
-- **Daily practice list**: every book in progress gets a **Revise** row (the exercise finished last) and a **Now** row (the current one), each with tab chips and **Mark complete**. Clicking a row loads its recording and opens the book at its page, right there on Home. A chip opens just the tab.
+- **Daily practice list**: every book in progress gets a **Revise** row (the exercise finished last) and a **Now** row (the current one), each with tab chips and **Mark complete**, which only works once the exercise plays at 100%. Clicking a row loads its recording and opens the book at its page, right there on Home. A chip opens just the tab.
 - **What's left today**: the header counts the rows not finished today (the recording and every tab), and **Next** opens the next thing not played. With nothing loaded, the panel lists what's left, each row with its tab chips. Rows and chips you've already played today are struck through, so a skipped tab stands out.
 - **Practise from tabs**: for books recorded as one long take, the book's tabs become its exercises, each with its own chapter, page and progress. Turn it on in the book's Edit dialog.
 
