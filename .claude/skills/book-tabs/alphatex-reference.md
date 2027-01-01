@@ -49,6 +49,7 @@ repeats and endings. A right-hand letter with no token (hybrid-picking "P",
 | `.1 .2 .4 .8 .16 .32` | whole … 32nd |
 | `.4{d}` | dotted. Goes on every dotted beat, never inherited |
 | `.8{tu 3}` | triplet. `{tu 3}` goes on EVERY beat of the group (sextuplet `{tu 6}`) |
+| `.8{tu (5 2)}`, `.16{tu (13 8)}` | custom tuplets take parentheses (`{tu 13}` is rejected). `{tu 7}` and `{tu (13 8)}` don't divide alphaTab's ticks evenly, so the bar comes out a few ticks short: put `\ac` on it or the validator fails it |
 | `5.3.16{gr}` | grace note before the beat (keep it short: `.16`/`.32`) |
 | `7.3{sl}.32{gr ob}` | on-beat grace. Use it for a grace on the FIRST beat of a bar: a plain `{gr}` there borrows its time from the previous bar, and the validator fails both bars |
 
@@ -79,6 +80,9 @@ pull-off. Check every arc in `--dump`: `{h}` = arc starts, `{<h}` = arc ends.
 | vibrato / wide vibrato | `{v}` / `{vw}` |
 | bend, in quarter tones | `{b (0 2)}` ½, `{b (0 4)}` full, `{b (0 4 0)}` bend-release |
 | quick bend (a grace-note bend: the target sounds on the beat) | `{b (fast 0 4)}`. The style goes INSIDE the parentheses; `{b fast (0 4)}` is rejected. A plain bend glides across the whole note |
+| pre-bend (grace in parentheses + straight arrow) / pre-bend and release | `{b (prebend 4 4)}` / `{b (prebendrelease 4 0)}` |
+| ghost note "(5)" | `{g}` |
+| dead note on a held note | write it untied (`5.3{x}`): a tie `-.3{x}` drops the x |
 | natural / artificial / pinch harmonic | `{nh}` / `{ah 12}` / `{ph}` |
 | tapped harmonic (T.H.) | `7.4{th 12}`: N = frets ABOVE the held note, renders "7 <19>". `{nh}` above fret 24 renders wrongly |
 | tap (right hand) / left-hand tap | `{tt}` / `{lht}` |
@@ -132,7 +136,7 @@ Several at once: `{sd ch "A5"}`.
 |---|---|
 | `\ts (3 4)` | time signature. Always use parentheses: `\ts 3 4` gives a warning and is read wrongly. `\tempo` is always in quarter notes: 6/8 at dotted-quarter 60 is `\tempo 90`, cut time at half-note 90 is `\tempo 180` |
 | `\ks G` | key signature as the book prints it (`G` = one sharp, `F` = one flat); notation staff only |
-| `\tf triplet8th` | "Shuffle" / swung 8ths: draws the ♫ = ♩♪³ sign and swings playback. Write the 8ths straight; also add `{txt "Shuffle"}` when the book prints the word |
+| `\tf triplet8th` | "Shuffle" / swung 8ths: draws the ♫ = ♩♪³ sign and swings playback. Write the 8ths straight; also add `{txt "Shuffle"}` when the book prints the word. "Sixteenth Shuffle" is `\tf triplet16th` |
 | `\ro` | repeat open (put it on bar 1 when the book only implies "from the top") |
 | `\rc 2` | repeat close, play twice in total (`\rc 4` = four times) |
 | `\ae (1 2)` | ending for passes 1 and 2. Put it on EVERY bar of a multi-bar ending. `\ae 1 2` silently means ending 1 only |
@@ -190,6 +194,27 @@ validator's `play order:` line. For 2 bars + 1st/2nd endings it reads
     "A - Intro (Gtr 1)" / "A - Intro (Gtr 2)". A repeat or D.S. that spans
     sections can't live in one tab: leave it out and say so. Vol. 2's
     printed page = PDF page − 1; Vol. 1's are equal.
+  - **Total Rock Guitar** (22 songs, all tabbed Dec 2026; printed page = PDF
+    page + 1): only the full mixes (even CD tracks) are in the app, so every
+    tab goes on that one track. One tab per lettered section
+    (`B - Verse`, `D - Guitar Solo (Gtr 2)`); a section that only says
+    "Gtr 1: w/ Rhy. Fig. 1" adds no tab for that guitar.
+    - **Repeats can span sections.** A closing sign with no opening sign in a
+      mid-song section may go back to the TOP of the song (Rockabillity B,
+      Mindjammer B), and an opening sign may close several sections later
+      (Death Match, Atlantis, Strummer). Check the song's form on the
+      recording before putting `\ro` on a section's first bar; leave a
+      spanning repeat out and say so.
+    - The scans are blackened and warped along the binding: 5s there look
+      like 6s, and repeat signs or whole bars can vanish. Check against the
+      chord name, the notation and the recording.
+    - Rhythm slashes: strum the voicings from the song's chord diagrams.
+      A second, bracketed picking row is an optional alternative; tab the
+      first row only. A guitar printed without TAB gives its frets as a
+      circled string number plus "Nfr" above the notes.
+    - "Half-Time Feel" / "Double Time Feel" without a new ♩ = N is a drum
+      feel: keep the tempo, add `{txt}`. "Double Time ♩ = 166" is a real
+      tempo change.
 - **Beginner Metal Guitar** (LearnToPlayMusic): an **x below the TAB
   numbers is a right-hand (palm) mute** of that strum (book p.14), NOT a dead
   note: write `{pm}` on the chord's notes and leave the x out. "etc." after
@@ -234,6 +259,38 @@ validator's `play order:` line. For 2 bars + 1st/2nd endings it reads
     twice: once slowly, then (after more clicks) at full speed.
   - ⊓/V between the staves are pick strokes; "P" is a finger stroke in
     hybrid picking (`{txt "P"}`).
+  - **Guided Practice Routines – Foundation Level** (Levi Clay; all 125 examples
+    tabbed Dec 2026; readable text layer, captions print no tempo): one track
+    per routine, its examples played back to back over a click and band with
+    no silences between them. Each example loops at one tempo, or slow then fast
+    (3d/3e 100→120, 6b–6d 120→160, 6k–6l 160→200, most of R8 120→160: tab the
+    fast one). `estimate_tempo` reports false count-ins all along and halves or
+    doubles the tempo (9l, 10b): take the tempo from one loop's length
+    (beats ÷ seconds × 60). Markers are the user's style: one per example, named
+    by its CAPITAL letter ("A" = 1a). Several examples print an opening repeat
+    sign with no closing one: keep `\ro` only.
+  - **100 Classic Metal Licks For Guitar** (Chris Zoupa; all 100 tabbed Dec
+    2026; same engraving and readable text layer as Ultimate Shred Machine):
+    each track is 4 clicks then one 4-bar lick; every lick in a chapter shares
+    the chapter's tempo (measure the click spacing; `tempo ~` overshoots, e.g.
+    165 for 160). The TAB hides tied notes: a bend's arrow running over a
+    "(10)" or a parenthesised notehead is a bend held over a tie, so bend on the
+    shown note and hold it with `-.N{b (4 4)}`. Straight arrow = pre-bend,
+    curved = bend. X chords sit at open-string pitch (fret 0 `{x}`). The low
+    T-A-B clef letters make string-2 digits look like string 1: find the six
+    lines first. System boxes cut off high notes and labels: re-crop.
+  - **Ultimate Shred Machine** (Chris Zoupa; all 116 examples tabbed Dec 2026):
+    the PDF is engraved and its **text layer is readable**:
+    `gs -q -dNOPAUSE -dBATCH -sDEVICE=txtwrite -sOutputFile=OUT/p%03d.txt <pdf>`
+    gives every page's prose, and the captions ("Example 1a: … @ 80bpm") map
+    examples to pages. Captions often sit at a page foot with the music
+    overleaf. No time signature is printed: count each bar (many are 3/4,
+    some 5/4 or 7/8). Some examples number their bars from 2; don't add a
+    blank bar. The recordings count in for two bars and often play the
+    example twice at the SAME tempo (not slow then fast). A caption's pulse
+    or BPM can be wrong: take note values from the beams and the tempo from
+    the recording (1c 85, 1f 70, 1z7 40, 3i 120). 3l prints straight 16ths
+    but the recording plays 16th triplets at 100, so it is `\tempo 150`.
   - **Heavy Metal Rhythm Guitar** (Rob Thorpe; all 125 tracks tabbed Dec 2026):
     the BPM in a track title is the recording's tempo, but in 6/8 and 12/8 it
     counts dotted quarters (×1.5 for `\tempo`), and 5D, 5H, 5J, 7E titles are
