@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { displayRangeFor, normalizeBarRange } from "./sections";
+import { displayRangeFor, normalizeBarRange, partForSection, sectionPartFromBody } from "./sections";
 
 describe("normalizeBarRange", () => {
   it("passes a sane range through untouched", () => {
@@ -49,5 +49,41 @@ describe("displayRangeFor", () => {
 
   it("draws a one-bar section as one bar", () => {
     expect(displayRangeFor({ startBar: 0, endBar: 0 })).toEqual({ startBar: 1, barCount: 1 });
+  });
+});
+
+describe("sectionPartFromBody", () => {
+  it("keeps a part that exists in the song", () => {
+    // Rhythm Guitar, the second of four parts.
+    expect(sectionPartFromBody(1, 4)).toBe(1);
+    expect(sectionPartFromBody(0, 4)).toBe(0);
+    expect(sectionPartFromBody(3, 4)).toBe(3);
+  });
+
+  it("stores no part for one the song does not have", () => {
+    expect(sectionPartFromBody(4, 4)).toBeNull();
+    expect(sectionPartFromBody(-1, 4)).toBeNull();
+  });
+
+  it("stores no part for anything that is not a whole number", () => {
+    expect(sectionPartFromBody(undefined, 4)).toBeNull();
+    expect(sectionPartFromBody(null, 4)).toBeNull();
+    expect(sectionPartFromBody("1", 4)).toBeNull();
+    expect(sectionPartFromBody(1.5, 4)).toBeNull();
+    expect(sectionPartFromBody(NaN, 4)).toBeNull();
+  });
+});
+
+describe("partForSection", () => {
+  it("switches to the part the section was made on", () => {
+    expect(partForSection({ trackIndex: 2 }, 0, 4)).toBe(2);
+  });
+
+  it("stays on the current part for a section made before sections kept one", () => {
+    expect(partForSection({ trackIndex: null }, 3, 4)).toBe(3);
+  });
+
+  it("stays on the current part when the saved one is no longer in the song", () => {
+    expect(partForSection({ trackIndex: 5 }, 1, 4)).toBe(1);
   });
 });

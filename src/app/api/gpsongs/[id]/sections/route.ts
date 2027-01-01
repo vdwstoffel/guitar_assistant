@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { normalizeBarRange } from "@/lib/gp/sections";
+import { normalizeBarRange, sectionPartFromBody } from "@/lib/gp/sections";
 import { sectionSpeedFromBody } from "@/lib/gp/sectionSpeed";
+import { serializeGpSong } from "@/lib/gp/serialize";
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -12,7 +13,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { name, startBar, endBar, playbackSpeed } = await request.json();
+  const { name, startBar, endBar, playbackSpeed, trackIndex } = await request.json();
 
   const song = await prisma.gpSong.findUnique({ where: { id } });
   if (!song) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -36,6 +37,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       sortOrder: count,
       // The speed it was being played at when it was named.
       playbackSpeed: sectionSpeedFromBody(playbackSpeed) ?? null,
+      // The part on screen when it was named. Kept from then on: switching
+      // parts while the section is picked does not change it.
+      trackIndex: sectionPartFromBody(trackIndex, serializeGpSong(song).trackNames.length),
     },
   });
   return NextResponse.json(section);

@@ -11,6 +11,10 @@ interface GpSectionsPanelProps {
   draggedRange: BarRange | null;
   /** The song's own speed, shown on the Whole song row. */
   songSpeed: number;
+  /** Short names of the song's parts, index-aligned with its trackNames. */
+  partLabels: string[];
+  /** The part on screen, which a section saved now is made on. */
+  currentPart: number;
   onPlay: (section: GpSongSection) => void;
   /** Drop the picked section and go back to playing everything. */
   onWholeSong: () => void;
@@ -29,6 +33,13 @@ const label = (range: { startBar: number; endBar: number }) =>
   range.startBar === range.endBar
     ? `bar ${range.startBar + 1}`
     : `bars ${range.startBar + 1}–${range.endBar + 1}`;
+
+/**
+ * The part a section opens on, for its second line — only when the song has
+ * more than one to choose from, and the section kept one.
+ */
+const withPart = (detail: string, part: number | null, partLabels: string[]) =>
+  partLabels.length > 1 && part !== null && partLabels[part] ? `${detail} · ${partLabels[part]}` : detail;
 
 /**
  * A row's two lines: the name with the speed it plays at on the right, and
@@ -57,7 +68,9 @@ function RowText({
           {speed}%
         </span>
       </span>
-      <span className="block text-[11px] text-gray-400">{detail}</span>
+      <span className="block truncate text-[11px] text-gray-400" title={detail}>
+        {detail}
+      </span>
     </>
   );
 }
@@ -79,6 +92,8 @@ export default function GpSectionsPanel({
   activeId,
   draggedRange,
   songSpeed,
+  partLabels,
+  currentPart,
   onPlay,
   onWholeSong,
   fill = false,
@@ -103,7 +118,9 @@ export default function GpSectionsPanel({
             setDraft("");
           }}
         >
-          <span className="text-xs text-blue-300">Selected {label(draggedRange)}</span>
+          <span className="text-xs text-blue-300">
+            Selected {withPart(label(draggedRange), currentPart, partLabels)}
+          </span>
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -176,7 +193,7 @@ export default function GpSectionsPanel({
                     name={section.name}
                     speed={section.playbackSpeed ?? songSpeed}
                     inherited={section.playbackSpeed === null}
-                    detail={label(section)}
+                    detail={withPart(label(section), section.trackIndex, partLabels)}
                   />
                 </button>
                 <button

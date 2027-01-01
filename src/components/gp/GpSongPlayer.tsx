@@ -34,7 +34,8 @@ import {
 } from "@/lib/soundBank";
 import { clampPlaybackSpeed } from "@/lib/playbackSpeed";
 import { speedForSection, speedOwner } from "@/lib/gp/sectionSpeed";
-import { displayRangeFor } from "@/lib/gp/sections";
+import { displayRangeFor, partForSection } from "@/lib/gp/sections";
+import { trackLabels } from "@/lib/gp/trackLabel";
 import { claimGlobalShortcuts } from "@/lib/globalShortcuts";
 import { createPlaybackScrollHandler } from "@/lib/tabscore/playbackScroll";
 import { focusPlayer, focusedPlayer } from "@/lib/playerFocus";
@@ -129,6 +130,20 @@ export default function GpSongPlayer({
   const [ready, setReady] = useState(false);
   const [trackIndex, setTrackIndex] = useState(() =>
     Math.min(Math.max(song.lastTrackIndex, 0), Math.max(song.trackNames.length - 1, 0)),
+  );
+  // For the alphaTab setup, registered once, which draws whichever part is
+  // up when the score arrives — a section may have switched it meanwhile.
+  const trackIndexRef = useRef(trackIndex);
+  // Make a part the one on screen, and remember it for next time. Drawing it
+  // is the caller's: a Part switch draws just the part, a section pick draws
+  // the part cropped to its bars in one go.
+  const choosePart = useCallback(
+    (index: number) => {
+      trackIndexRef.current = index;
+      setTrackIndex(index);
+      onUpdate({ lastTrackIndex: index });
+    },
+    [onUpdate],
   );
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -439,7 +454,9 @@ export default function GpSongPlayer({
   // before the score had loaded.
   const [shownRange, setShownRange] = useState<BarRange | null>(null);
   const shownRangeRef = useRef<BarRange | null>(null);
-  const showBars = useCallback((range: BarRange | null) => {
+  // `part`, when given, is drawn instead of the one already on screen, in the
+  // same render as the crop.
+  const showBars = useCallback((range: BarRange | null, part?: number) => {
     const current = shownRangeRef.current;
     const unchanged =
       range === current ||
@@ -449,7 +466,8 @@ export default function GpSongPlayer({
     const api = apiRef.current;
     // Re-picking what is already drawn only goes back to its top: a full
     // re-render of a long score is a visible pause for nothing.
-    if (!api || unchanged) {
+    const partTrack = part === undefined ? undefined : api?.score?.tracks?.[part];
+    if (!api || (unchanged && !partTrack)) {
       scrollRef.current?.scrollTo({ top: 0 });
       return;
     }
@@ -460,17 +478,19 @@ export default function GpSongPlayer({
       // survives it. The loop is re-highlighted on postRenderFinished.
       Object.assign(api.settings.display, displayRangeFor(range));
       api.updateSettings();
-      api.render();
+      if (partTrack) api.renderTracks([partTrack]);
+      else api.render();
     } catch {
       /* the api may be mid-teardown */
     }
     scrollRef.current?.scrollTo({ top: 0 });
   }, []);
 
-  // Picking a riff draws only its bars and plays it once, at its own speed,
-  // stopping at its last bar: Repeat goes off and alphaTab's playback range
-  // does the stopping, leaving the playhead back on the riff's first bar for
-  // the next go. Turn Repeat on to drill it instead.
+  // Picking a riff draws only its bars, on the part it was made on, and
+  // plays it once, at its own speed, stopping at its last bar: Repeat goes
+  // off and alphaTab's playback range does the stopping, leaving the playhead
+  // back on the riff's first bar for the next go. Turn Repeat on to drill it
+  // instead.
   const playSection = useCallback(
     (section: GpSongSection) => {
       const range = { startBar: section.startBar, endBar: section.endBar };
@@ -479,9 +499,15 @@ export default function GpSongPlayer({
       setLooping(false);
       setSpeed(speedForSection(section, songSpeed));
       playback.applyLoop(range);
-      showBars(range);
+      const part = partForSection(section, trackIndexRef.current, song.trackNames.length);
+      if (part === trackIndexRef.current) {
+        showBars(range);
+      } else {
+        choosePart(part);
+        showBars(range, part);
+      }
     },
-    [playback, songSpeed, showBars],
+    [playback, songSpeed, showBars, choosePart, song.trackNames.length],
   );
 
   // Back to the whole song: every bar, at the song's own speed.
@@ -500,7 +526,13 @@ export default function GpSongPlayer({
         headers: { "Content-Type": "application/json" },
         // Named at the speed it was being played at, which is where its own
         // speed starts.
-        body: JSON.stringify({ name, ...draggedRange, playbackSpeed: speed }),
+        // Same for the part: the one on screen is the one it opens on.
+        body: JSON.stringify({
+          name,
+          ...draggedRange,
+          playbackSpeed: speed,
+          trackIndex: trackIndexRef.current,
+        }),
       });
       if (!res.ok) return;
       const created: GpSongSection = await res.json();
@@ -637,8 +669,7 @@ export default function GpSongPlayer({
 
   const selectTrack = useCallback(
     (index: number) => {
-      setTrackIndex(index);
-      onUpdate({ lastTrackIndex: index });
+      choosePart(index);
       const api = apiRef.current;
       const track = api?.score?.tracks?.[index];
       if (track) {
@@ -649,7 +680,7 @@ export default function GpSongPlayer({
         }
       }
     },
-    [onUpdate],
+    [choosePart],
   );
 
   useEffect(() => {
@@ -755,7 +786,7 @@ export default function GpSongPlayer({
           // Tab only, whatever the file chose; before the first draw, and
           // every Part switch's renderTracks reuses the same staves.
           showTabOnly(score.tracks);
-          const index = Math.min(Math.max(trackIndex, 0), (score.tracks?.length ?? 1) - 1);
+          const index = Math.min(Math.max(trackIndexRef.current, 0), (score.tracks?.length ?? 1) - 1);
           const track = score.tracks?.[index];
           if (track) {
             try {
@@ -828,12 +859,15 @@ export default function GpSongPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [song.filePath, playback]);
 
+  const partLabels = trackLabels(song.trackNames);
   const sectionsPanel = (fill: boolean) => (
     <GpSectionsPanel
       sections={sections}
       activeId={activeSectionId}
       draggedRange={draggedRange}
       songSpeed={songSpeed}
+      partLabels={partLabels}
+      currentPart={trackIndex}
       onPlay={playSection}
       onWholeSong={playWholeSong}
       onSave={saveSection}

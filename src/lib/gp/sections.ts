@@ -37,3 +37,26 @@ export function displayRangeFor(range: BarRange | null): { startBar: number; bar
   if (!range) return { startBar: 1, barCount: -1 };
   return { startBar: range.startBar + 1, barCount: range.endBar - range.startBar + 1 };
 }
+
+/**
+ * The part a new section is saved with, as the request body gave it: an
+ * index into the song's trackNames. Anything that is not one of the song's
+ * parts stores none, and the section then opens on whichever part is up.
+ */
+export function sectionPartFromBody(value: unknown, trackCount: number): number | null {
+  if (typeof value !== "number" || !Number.isInteger(value)) return null;
+  return value >= 0 && value < trackCount ? value : null;
+}
+
+/**
+ * The part to show when a section is picked: the one it was made on. A
+ * section made before sections kept a part stays on the current one.
+ */
+export function partForSection(
+  section: { trackIndex: number | null },
+  current: number,
+  trackCount: number,
+): number {
+  const saved = section.trackIndex;
+  return saved !== null && saved >= 0 && saved < trackCount ? saved : current;
+}

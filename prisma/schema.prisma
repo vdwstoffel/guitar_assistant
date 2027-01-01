@@ -412,6 +412,10 @@ model GpSongSection {
   /// This section's own practice speed, a whole percentage 10-200, so each
   /// riff is worked up separately from the song. Null = plays at the song's.
   playbackSpeed Int?
+  /// Index into the song's trackNames: the part on screen when the section
+  /// was made, switched to when it is picked. Null = made before sections
+  /// kept a part; picking it stays on the current part.
+  trackIndex Int?
   gpSongId  String
   gpSong    GpSong @relation(fields: [gpSongId], references: [id], onDelete: Cascade)
 

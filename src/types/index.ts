@@ -195,6 +195,8 @@ export interface GpSongSection {
   sortOrder: number;
   /** Own practice speed, 10-200; null plays at the song's speed. */
   playbackSpeed: number | null;
+  /** The part it was made on, an index into trackNames; null = none kept. */
+  trackIndex: number | null;
   gpSongId: string;
 }
 

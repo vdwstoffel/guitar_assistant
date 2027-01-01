@@ -32,7 +32,7 @@ A self-hosted web app for practising guitar from method books, play-along tracks
 ### Guitar Pro import
 - Import `.gp`, `.gp3`, `.gp4`, `.gp5` or `.gpx` files, or a tab straight from a Songsterr link.
 - A per-track mixer lets you mute your own part. The score shows one instrument at a time, as tab only (drums keep their notation), and slowing it down doesn't time-stretch any audio.
-- **Named sections**: drag across bars and name the riff. Each section keeps its own speed.
+- **Named sections**: drag across bars and name the riff. Each section keeps its own speed and opens on the part it was made on.
 - **Pitch**: shift playback by semitones so a song in another tuning sounds in yours; the tab keeps its frets. Resets on reload.
 - Also works on lesson tracks, in the same dock as the tab editor.
 
